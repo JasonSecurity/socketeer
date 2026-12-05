@@ -714,9 +714,9 @@ async def check_supply_voltage_alert(
     # with normal polling gaps. A single rebound cannot close the episode.
     recovery_rows = db.rows(
         """SELECT captured_at,voltage FROM readings
-           WHERE device_id=? AND captured_at<=? AND voltage IS NOT NULL
+           WHERE device_id=? AND captured_at>=? AND captured_at<=? AND voltage IS NOT NULL
            ORDER BY captured_at DESC LIMIT 3""",
-        (device["id"], timestamp),
+        (device["id"], started, timestamp),
     )
     recovered = len(recovery_rows) == 3 and all(
         float(row["voltage"]) >= recovery_threshold for row in recovery_rows
@@ -745,7 +745,7 @@ async def check_supply_voltage_alert(
             f"## 🟢 Tensión recuperada\n\n"
             f"**Tensión actual:** 🟢 **{voltage:.1f} V**  \n"
             f"**Umbral de recuperación:** {recovery_threshold:.1f} V  \n"
-            f"**Mínimo registrado:** {float(minimum_before):.1f} V  \n"
+            f"**Mínimo registrado:** {float(minimum_before if minimum_before is not None else voltage):.1f} V  \n"
             f"**Duración aproximada:** {minutes} min {seconds} s  \n"
             f"**Inicio:** {local_stamp(started)}  \n"
             f"**Recuperación confirmada:** {local_stamp(timestamp)}\n\n"
