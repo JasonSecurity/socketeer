@@ -802,6 +802,7 @@
               <div id="trendTooltip" class="chart-tooltip" role="status"></div>
             </div>
             <p class="muted" id="trendStatus"></p>
+            <p class="muted" id="voltageDrillHint">Tap a 15-minute point on the voltage chart to inspect every stored reading in that interval. For longer ranges, choose 15-minute aggregation first.</p>
             <section id="voltageDetail" class="hidden" aria-live="polite">
               <div class="button-row" style="justify-content:space-between;align-items:center">
                 <h3 id="voltageDetailTitle">Voltage detail</h3>
@@ -1844,6 +1845,7 @@
         );
         const peak = Math.max(...values, 0);
         renderTrendTable();
+        $("#voltageDrillHint").classList.toggle("hidden", trendMetric !== "voltage");
 
         if (!trendRows.length || peak === 0) {
           canvas.classList.add("hidden");
