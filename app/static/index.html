@@ -1601,7 +1601,7 @@
           return "";
         const share = Math.min(1, device.watts / device.max_watts);
         const cls = share >= 1 ? "over" : share >= 0.8 ? "warn" : "";
-        return `<div class="load-bar" title="${fmt(device.watts)} W of ${device.max_watts} W limit"><span class="${cls}" style="width:${(share * 100).toFixed(1)}%"></span></div>`;
+        return `<div class="load-bar" title="${fmt(device.watts)} W de límite de ${device.max_watts} W"><span class="${cls}" style="width:${(share * 100).toFixed(1)}%"></span></div>`;
       }
 
       function renderDevices() {
@@ -1620,8 +1620,8 @@
             const unknown = d.is_on == null;
             const status = pending
               ? on
-                ? "Switching on…"
-                : "Switching off…"
+                ? "Encendiendo…"
+                : "Apagando…"
               : unknown
                 ? "Estado desconocido"
                 : on
@@ -1657,8 +1657,8 @@
                 </div>
               </div>
               <div class="power-buttons">
-                <button class="secondary ${on && !unknown ? "active" : ""}" type="button" ${pending || !d.enabled ? "disabled" : ""} aria-pressed="${!unknown && on}" onclick="power(${d.id},true)">Encendido</button>
-                <button class="secondary ${!unknown && !on ? "off-active" : ""}" type="button" ${pending || !d.enabled ? "disabled" : ""} aria-pressed="${!unknown && !on}" onclick="power(${d.id},false)">Apagado</button>
+                <button class="secondary ${on && !unknown ? "active" : ""}" type="button" ${pending || !d.enabled ? "disabled" : ""} aria-pressed="${!unknown && on}" onclick="power(${d.id},true)">Encender</button>
+                <button class="secondary ${!unknown && !on ? "off-active" : ""}" type="button" ${pending || !d.enabled ? "disabled" : ""} aria-pressed="${!unknown && !on}" onclick="power(${d.id},false)">Apagar</button>
               </div>
             </div>`;
           })
@@ -2570,7 +2570,7 @@
                 (d) => `<div class="device">
                   <div class="device-info">
                     <div class="device-name">${esc(d.name)}${d.archived_at ? ' <span class="pill">Archivado</span>' : ""}${d.enabled ? "" : ' <span class="pill">Desactivado</span>'}</div>
-                    <div class="muted">${esc(d.ip_address)}:${d.tuya_port} <span class="dot">·</span> Tuya ${d.protocol_version} <span class="dot">·</span> W:${esc(d.watts_dps)} V:${esc(d.voltage_dps)} A:${esc(d.current_dps)} E:${esc(d.energy_dps)}${d.monthly_budget_cents != null ? ` <span class="dot">·</span> Presupuesto ${money(d.monthly_budget_cents / 100)}` : ""}${d.max_watts != null ? ` <span class="dot">·</span> Limit ${d.max_watts} W` : ""}</div>
+                    <div class="muted">${esc(d.ip_address)}:${d.tuya_port} <span class="dot">·</span> Tuya ${d.protocol_version} <span class="dot">·</span> W:${esc(d.watts_dps)} V:${esc(d.voltage_dps)} A:${esc(d.current_dps)} E:${esc(d.energy_dps)}${d.monthly_budget_cents != null ? ` <span class="dot">·</span> Presupuesto ${money(d.monthly_budget_cents / 100)}` : ""}${d.max_watts != null ? ` <span class="dot">·</span> Límite ${d.max_watts} W` : ""}</div>
                   </div>
                   <div class="button-row">${
                     d.archived_at
@@ -2748,7 +2748,7 @@
           dpsContext = { id, result };
           const decoded = result.decoded_with_current_mapping;
           $("#dpsIntro").innerHTML =
-            `Live values from <b>${esc(device ? device.name : "the plug")}</b>. Current mapping decodes to <b>${decoded.watts == null ? "—" : fmt(decoded.watts)} W</b>, <b>${decoded.voltage == null ? "—" : fmt(decoded.voltage)} V</b>, <b>${decoded.amps == null ? "—" : fmt(decoded.amps, 3)} A</b>. Asigna los canales que correspondan y aplica los cambios.`;
+            `Valores en vivo de <b>${esc(device ? device.name : "el enchufe")}</b>. La asignación actual interpreta los datos como <b>${decoded.watts == null ? "—" : fmt(decoded.watts)} W</b>, <b>${decoded.voltage == null ? "—" : fmt(decoded.voltage)} V</b>, <b>${decoded.amps == null ? "—" : fmt(decoded.amps, 3)} A</b>. Asigna los canales que correspondan y aplica los cambios.`;
           $("#dpsTable").innerHTML =
             "<table><tr><th>DPS</th><th>Valor sin procesar</th><th>Interpretación</th><th>Asignar a</th></tr>" +
             result.channels
@@ -2818,7 +2818,7 @@
                   </div>
                   <div class="button-row">
                     <label>IP de LAN<input id="cloudIp${i}" placeholder="192.168.1.42"></label>
-                    <label class="inline"><input id="cloudRelay${i}" type="checkbox" onchange="toggleRelay(${i})"> Via host relay</label>
+                    <label class="inline"><input id="cloudRelay${i}" type="checkbox" onchange="toggleRelay(${i})"> A través de host de retransmisión</label>
                     <label class="hidden" id="cloudPortLabel${i}">Puerto de retransmisión<input id="cloudPort${i}" type="number" value="16668" min="1" max="65535"></label>
                     <button id="cloudImport${i}" type="button" onclick="importCloud(${i})">Probar e importar</button>
                   </div>
@@ -2832,7 +2832,7 @@
         const on = $("#cloudRelay" + i).checked;
         $("#cloudPortLabel" + i).classList.toggle("hidden", !on);
         $("#cloudIp" + i).placeholder = on
-          ? "relay host (e.g. host.docker.internal)"
+          ? "host de retransmisión (p. ej., host.docker.internal)"
           : "192.168.1.42";
       }
 
@@ -2929,7 +2929,7 @@
             rows
               .map(
                 (x) =>
-                  `<tr><td>${esc(ago(x.created_at))}</td><td>${esc(x.kind)}</td><td>${esc(x.device_name)}</td><td>${x.action === "on" ? "Encender" : "Apagar"}</td><td><span class="${x.status === "success" ? "online" : x.status === "failed" ? "offline" : "warning"}">${esc(({success:"Correcto",failed:"Fallido",pending:"Pendiente"}[x.status] || x.status))}</span>${x.attempt > 1 ? ` <span class="muted">· intento ${x.attempt}</span>` : ""}${x.message ? `<div class="muted">${esc(x.message)}</div>` : ""}</td></tr>`,
+                  `<tr><td>${esc(ago(x.created_at))}</td><td>${esc(({timer:"Temporizador",schedule:"Programación"}[x.kind] || x.kind))}</td><td>${esc(x.device_name)}</td><td>${x.action === "on" ? "Encender" : "Apagar"}</td><td><span class="${x.status === "success" ? "online" : x.status === "failed" ? "offline" : "warning"}">${esc(({success:"Correcto",failed:"Fallido",pending:"Pendiente"}[x.status] || x.status))}</span>${x.attempt > 1 ? ` <span class="muted">· intento ${x.attempt}</span>` : ""}${x.message ? `<div class="muted">${esc(x.message)}</div>` : ""}</td></tr>`,
               )
               .join("") +
             "</table></div>"
