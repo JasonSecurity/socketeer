@@ -562,7 +562,9 @@ async def check_supply_voltage_alert(
             local_zone
         ).strftime("%d/%m/%Y %H:%M:%S")
 
-    def history_table(start_at: str | None = None) -> str:
+    def history_table(
+        start_at: str | None = None, highlight_current: bool = True
+    ) -> str:
         if start_at:
             rows = db.rows(
                 """SELECT captured_at,voltage FROM readings
@@ -579,14 +581,12 @@ async def check_supply_voltage_alert(
             )
         rows.reverse()
         lines = ["| Hora | Tensión |", "|---|---:|"]
-        for index, row in enumerate(rows):
-            is_current = row["captured_at"] == timestamp
+        for row in rows:
+            is_current = highlight_current and row["captured_at"] == timestamp
             marker = "🔴" if is_current else "🟢"
+            value = f"**{float(row['voltage']):.1f} V**" if is_current else f"{float(row['voltage']):.1f} V"
             lines.append(
-                f"| {marker} {local_stamp(row['captured_at']).split(' ')[1]} "
-                f"| **{float(row['voltage']):.1f} V** |" if is_current
-                else f"| {marker} {local_stamp(row['captured_at']).split(' ')[1]} "
-                f"| {float(row['voltage']):.1f} V |"
+                f"| {marker} {local_stamp(row['captured_at']).split(' ')[1]} | {value} |"
             )
         return "\n".join(lines)
 
@@ -749,7 +749,7 @@ async def check_supply_voltage_alert(
             f"**Duración aproximada:** {minutes} min {seconds} s  \n"
             f"**Inicio:** {local_stamp(started)}  \n"
             f"**Recuperación confirmada:** {local_stamp(timestamp)}\n\n"
-            f"### Últimas lecturas\n\n{history_table(started)}\n\n"
+            f"### Últimas lecturas\n\n{history_table(started, highlight_current=False)}\n\n"
             f"La tensión superó el umbral de recuperación durante tres "
             f"lecturas consecutivas."
         )
