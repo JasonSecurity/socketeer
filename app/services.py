@@ -340,10 +340,10 @@ def _history_rows(
     if device_id is not None:
         clause, params = " AND device_id=?", [device_id]
     return db.rows(
-        f"""SELECT device_id,captured_at,energy_delta_kwh,watts,1 AS samples FROM readings
+        f"""SELECT device_id,captured_at,energy_delta_kwh,watts,voltage,1 AS samples FROM readings
                        WHERE captured_at>=? AND captured_at<?{clause}
                        UNION ALL
-                       SELECT device_id,bucket_start AS captured_at,kwh AS energy_delta_kwh,avg_watts AS watts,samples FROM energy_rollups
+                       SELECT device_id,bucket_start AS captured_at,kwh AS energy_delta_kwh,avg_watts AS watts,NULL AS voltage,samples FROM energy_rollups
                        WHERE bucket_start>=? AND bucket_start<?{clause}
                        ORDER BY captured_at""",
         [
@@ -732,6 +732,10 @@ def trend_rows(hours: int, bucket: str, device_id: int | None = None) -> list[di
                 "kwh": 0.0,
                 "watts_total": 0.0,
                 "watts_count": 0,
+                "voltage_total": 0.0,
+                "voltage_count": 0,
+                "voltage_min": None,
+                "voltage_max": None,
                 "samples": 0,
             },
         )
@@ -740,6 +744,12 @@ def trend_rows(hours: int, bucket: str, device_id: int | None = None) -> list[di
         if item["watts"] is not None:
             row["watts_total"] += item["watts"] * samples
             row["watts_count"] += samples
+        voltage = item.get("voltage")
+        if voltage is not None:
+            row["voltage_total"] += voltage * samples
+            row["voltage_count"] += samples
+            row["voltage_min"] = voltage if row["voltage_min"] is None else min(row["voltage_min"], voltage)
+            row["voltage_max"] = voltage if row["voltage_max"] is None else max(row["voltage_max"], voltage)
         row["samples"] += samples
     return [
         {
@@ -748,6 +758,9 @@ def trend_rows(hours: int, bucket: str, device_id: int | None = None) -> list[di
             "avg_watts": round(row["watts_total"] / row["watts_count"], 1)
             if row["watts_count"]
             else None,
+            "avg_voltage": round(row["voltage_total"] / row["voltage_count"], 2) if row["voltage_count"] else None,
+            "min_voltage": round(row["voltage_min"], 2) if row["voltage_min"] is not None else None,
+            "max_voltage": round(row["voltage_max"], 2) if row["voltage_max"] is not None else None,
             "samples": row["samples"],
         }
         for row in grouped.values()
