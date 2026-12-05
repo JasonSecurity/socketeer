@@ -2159,7 +2159,7 @@
         const thresholdStats = data.thresholds.find((item) => item.samples_below > 0);
         $("#voltageDetailStats").innerHTML = thresholdStats
           ? `<div class="card" style="margin:8px 0"><b>Por debajo de ${Number(thresholdStats.threshold_v).toFixed(1)} V</b><div>${Math.floor(thresholdStats.estimated_seconds_below / 60)} min ${Math.round(thresholdStats.estimated_seconds_below % 60)} s estimados · período continuo más largo: ${Math.floor(thresholdStats.longest_estimated_seconds_below / 60)} min ${Math.round(thresholdStats.longest_estimated_seconds_below % 60)} s · ${thresholdStats.samples_below} lecturas</div><span class="muted">Estimación basada en lecturas consecutivas separadas por no más de 20 segundos; se excluyen los intervalos con interrupciones mayores.</span></div>`
-          : '<p class="muted">No se registraron lecturas por debajo de este umbral.</p>';
+          : "";
         $("#voltageDetailTable").innerHTML = data.samples.length
           ? "<table><tr><th>Fecha y hora</th><th>Tensión (V)</th></tr>" + data.samples.map((item) =>
               `<tr><td>${esc(new Date(item.timestamp).toLocaleTimeString("es-PE", {hour:"2-digit",minute:"2-digit",second:"2-digit"}))}</td><td>${Number(item.voltage).toFixed(2)}</td></tr>`
