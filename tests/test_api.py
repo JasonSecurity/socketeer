@@ -1,5 +1,6 @@
 """HTTP-level tests, covering the contract the dashboard actually depends on."""
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -7,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from app import database as db
 from app import main
+from app import services
 
 
 @pytest.fixture(autouse=True)
@@ -283,3 +285,41 @@ def test_voltage_detail_rejects_windows_longer_than_one_hour(client):
     )
     assert response.status_code == 422
 
+
+
+
+def test_supply_voltage_ntfy_alerts_once_and_notifies_recovery(client, monkeypatch):
+    device_id = make_device(client, name="Voltage monitor")
+    device = db.rows("SELECT * FROM devices WHERE id=?", (device_id,))[0]
+    sent = []
+    monkeypatch.setattr(services, "publish_ntfy", lambda *args: sent.append(args))
+    monkeypatch.setenv("SOCKETEER_VOLTAGE_ALERT_BELOW", "210")
+    monkeypatch.setenv("SOCKETEER_VOLTAGE_ALERT_RECOVERY", "212")
+    config = db.settings()
+
+    asyncio.run(services.check_supply_voltage_alert(
+        device, {"voltage": 208.3, "captured_at": datetime.now(UTC).isoformat()}, config
+    ))
+    asyncio.run(services.check_supply_voltage_alert(
+        device, {"voltage": 209.7, "captured_at": datetime.now(UTC).isoformat()}, config
+    ))
+    assert len(sent) == 1
+    active = db.row(
+        "SELECT id FROM alerts WHERE kind='supply_voltage' AND resolved_at IS NULL"
+    )
+    assert active is not None
+
+    asyncio.run(services.check_supply_voltage_alert(
+        device, {"voltage": 211.0, "captured_at": datetime.now(UTC).isoformat()}, config
+    ))
+    assert len(sent) == 1, "hysteresis must prevent a premature recovery notification"
+
+    asyncio.run(services.check_supply_voltage_alert(
+        device, {"voltage": 214.7, "captured_at": datetime.now(UTC).isoformat()}, config
+    ))
+    assert len(sent) == 2
+    assert db.row(
+        "SELECT id FROM alerts WHERE kind='supply_voltage' AND resolved_at IS NULL"
+    ) is None
+    assert "Caída de tensión" in sent[0][0]
+    assert "Tensión recuperada" in sent[1][0]
