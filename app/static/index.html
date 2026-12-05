@@ -1952,7 +1952,7 @@
         const row = trendRows[index];
         if (!row) return;
         const tip = $("#trendTooltip");
-        tip.innerHTML = `<b>${esc(new Date(row.bucket).toLocaleString())}</b><br>${(+row.kwh).toFixed(3)} kWh<br>${row.avg_watts == null ? "—" : fmt(row.avg_watts)} W average<br><span class="muted">${row.samples} samples</span>`;
+        tip.innerHTML = trendMetric === "voltage" ? `<b>${esc(new Date(row.bucket).toLocaleString())}</b><br>${Number(row.avg_voltage).toFixed(2)} V average<br>${Number(row.min_voltage).toFixed(2)}–${Number(row.max_voltage).toFixed(2)} V range<br><span class="muted">${row.samples} samples</span>` : `<b>${esc(new Date(row.bucket).toLocaleString())}</b><br>${(+row.kwh).toFixed(3)} kWh<br>${row.avg_watts == null ? "—" : fmt(row.avg_watts)} W average<br><span class="muted">${row.samples} samples</span>`;
         tip.style.display = "block";
         tip.style.left =
           Math.min(rect.width - 210, Math.max(8, e.clientX - rect.left + 14)) +
