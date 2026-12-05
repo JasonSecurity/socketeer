@@ -1084,12 +1084,12 @@
             <form id="cloudForm">
               <label
                 >Región de Tuya<select name="api_region">
-                  <option value="us">US</option>
-                  <option value="us-e">US East</option>
-                  <option value="eu">EU</option>
-                  <option value="eu-w">EU West</option>
+                  <option value="us">EE. UU.</option>
+                  <option value="us-e">EE. UU. Este</option>
+                  <option value="eu">UE</option>
+                  <option value="eu-w">UE Oeste</option>
                   <option value="cn">China</option>
-                  <option value="sg">Singapore</option>
+                  <option value="sg">Singapur</option>
                   <option value="in">India</option>
                 </select></label
               ><label>ID de acceso a Cloud<input name="api_key" required /></label
@@ -1412,7 +1412,7 @@
         /></label>
         <div class="button-row wide">
           <button id="confirmOk" value="ok" class="danger">Confirmar</button>
-          ><button value="cancel" class="secondary">Cancel</button>
+          ><button value="cancel" class="secondary">Cancelar</button>
         </div>
       </form>
     </dialog>
@@ -1446,7 +1446,7 @@
           return await response.json();
         } catch (error) {
           if (error.name === "AbortError")
-            throw Error(`Timed out after ${Math.round(budget / 1000)}s`);
+            throw Error(`La solicitud agotó el tiempo de espera (${Math.round(budget / 1000)} s)`);
           throw error;
         } finally {
           clearTimeout(timer);
@@ -1466,7 +1466,7 @@
         } catch {
           /* fall through to the raw body */
         }
-        return text || `Request failed (${response.status})`;
+        return text || `La solicitud falló (${response.status})`;
       }
 
       const esc = (s) =>
@@ -1548,7 +1548,7 @@
                 dialog.returnValue === "ok" &&
                 (!phrase || $("#confirmInput").value.trim() === phrase);
               if (dialog.returnValue === "ok" && !ok)
-                toast(`Type ${phrase} exactly to confirm.`, "warn");
+                toast(`Escribe exactamente ${phrase} para confirmar.`, "warn");
               resolve(ok);
             },
             { once: true },
@@ -1562,7 +1562,7 @@
           document.documentElement.removeAttribute("data-theme");
         else document.documentElement.setAttribute("data-theme", mode);
         $("#themeToggle").textContent =
-          mode === "system" ? "Theme: auto" : `Theme: ${mode}`;
+          mode === "system" ? "Tema: automático" : `Tema: ${mode === "light" ? "claro" : "oscuro"}`;
       }
       function cycleTheme() {
         const order = ["system", "light", "dark"];
@@ -1623,10 +1623,10 @@
                 ? "Switching on…"
                 : "Switching off…"
               : unknown
-                ? "State unknown"
+                ? "Estado desconocido"
                 : on
-                  ? "On"
-                  : "Off";
+                  ? "Encendido"
+                  : "Apagado";
             // An offline or stale plug is not drawing what it last reported, so its
             // reading is shown dimmed and labelled rather than as a live figure.
             const stale = d.reading_stale || !d.online;
@@ -1643,7 +1643,7 @@
             return `<div class="device ${d.online ? "" : "is-offline"}">
               <div class="device-info">
                 <div class="device-name">${esc(d.name)}
-                  <span class="pill ${d.online ? "live" : "bad"}">${d.online ? "Online" : "Offline"}</span>
+                  <span class="pill ${d.online ? "live" : "bad"}">${d.online ? "En línea" : "Sin conexión"}</span>
                   <span class="pill">${status}</span>
                   ${d.enabled ? "" : '<span class="pill">Desactivado</span>'}
                 </div>
@@ -1744,8 +1744,8 @@
           $("#watts").innerHTML =
             `${fmt(overview.live_watts)}<span class="unit">W</span>`;
           $("#wattsNote").textContent = reporting
-            ? `${reporting} of ${devices.length} plug${devices.length === 1 ? "" : "s"} reporting`
-            : "No plugs reporting right now";
+            ? `${reporting} de ${devices.length} enchufes informando`
+            : "Ningún enchufe está informando en este momento";
           renderUsageCard("#today", overview.today);
           renderUsageCard("#week", overview.week);
           renderUsageCard("#month", overview.month);
@@ -1754,7 +1754,7 @@
           syncDeviceSelects();
           draw(chart);
           $("#freshness").textContent =
-            `Updated ${new Date().toLocaleTimeString()}`;
+            `Actualizado ${new Date().toLocaleTimeString("es-PE")}`;
           $("#freshness").className = "pill live";
           consecutiveFailures = 0;
           setConnectionError("");
@@ -2009,7 +2009,7 @@
           trendRows
             .map((r) => trendMetric === "voltage"
               ? `<tr><td>${esc(new Date(r.bucket).toLocaleString("es-PE"))}</td><td>${r.avg_voltage == null ? "—" : Number(r.avg_voltage).toFixed(2)}</td><td>${r.min_voltage == null ? "—" : Number(r.min_voltage).toFixed(2)}</td><td>${r.max_voltage == null ? "—" : Number(r.max_voltage).toFixed(2)}</td><td>${r.samples}</td></tr>`
-              : `<tr><td>${esc(new Date(r.bucket).toLocaleString())}</td><td>${(+r.kwh).toFixed(3)}</td><td>${r.avg_watts == null ? "—" : fmt(r.avg_watts)}</td><td>${r.samples}</td></tr>`)
+              : `<tr><td>${esc(new Date(r.bucket).toLocaleString("es-PE"))}</td><td>${(+r.kwh).toFixed(3)}</td><td>${r.avg_watts == null ? "—" : fmt(r.avg_watts)}</td><td>${r.samples}</td></tr>`)
             .join("") +
           "</table>";
       }
@@ -2162,7 +2162,7 @@
           : '<p class="muted">No se registraron lecturas por debajo de este umbral.</p>';
         $("#voltageDetailTable").innerHTML = data.samples.length
           ? "<table><tr><th>Fecha y hora</th><th>Tensión (V)</th></tr>" + data.samples.map((item) =>
-              `<tr><td>${esc(new Date(item.timestamp).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",second:"2-digit"}))}</td><td>${Number(item.voltage).toFixed(2)}</td></tr>`
+              `<tr><td>${esc(new Date(item.timestamp).toLocaleTimeString("es-PE", {hour:"2-digit",minute:"2-digit",second:"2-digit"}))}</td><td>${Number(item.voltage).toFixed(2)}</td></tr>`
             ).join("") + "</table>"
           : '<p class="muted">No hay lecturas en este intervalo.</p>';
         drawVoltageDetailChart();
@@ -2254,7 +2254,7 @@
         const row = trendRows[index];
         if (!row) return;
         const tip = $("#trendTooltip");
-        tip.innerHTML = trendMetric === "voltage" ? `<b>${esc(new Date(row.bucket).toLocaleString("es-PE"))}</b><br>${Number(row.avg_voltage).toFixed(2)} V de promedio<br>Rango: ${Number(row.min_voltage).toFixed(2)}–${Number(row.max_voltage).toFixed(2)} V<br><span class="muted">${row.samples} lecturas</span>` : `<b>${esc(new Date(row.bucket).toLocaleString())}</b><br>${(+row.kwh).toFixed(3)} kWh<br>${row.avg_watts == null ? "—" : fmt(row.avg_watts)} W de promedio<br><span class="muted">${row.samples} lecturas</span>`;
+        tip.innerHTML = trendMetric === "voltage" ? `<b>${esc(new Date(row.bucket).toLocaleString("es-PE"))}</b><br>${Number(row.avg_voltage).toFixed(2)} V de promedio<br>Rango: ${Number(row.min_voltage).toFixed(2)}–${Number(row.max_voltage).toFixed(2)} V<br><span class="muted">${row.samples} lecturas</span>` : `<b>${esc(new Date(row.bucket).toLocaleString("es-PE"))}</b><br>${(+row.kwh).toFixed(3)} kWh<br>${row.avg_watts == null ? "—" : fmt(row.avg_watts)} W de promedio<br><span class="muted">${row.samples} lecturas</span>`;
         tip.style.display = "block";
         tip.style.left =
           Math.min(rect.width - 210, Math.max(8, e.clientX - rect.left + 14)) +
@@ -2280,7 +2280,7 @@
             rows
               .map(
                 (t) =>
-                  `<tr><td>${esc(t.device_name)}${t.label ? ` <span class="muted">· ${esc(t.label)}</span>` : ""}</td><td>${esc(new Date(t.run_at).toLocaleString())}<div class="muted">${relative(t.run_at)}</div></td><td>${t.action === "on" ? "Encender" : "Apagar"}</td><td><button class="danger small" type="button" onclick="deleteTimer(${t.id})">Cancel</button></td></tr>`,
+                  `<tr><td>${esc(t.device_name)}${t.label ? ` <span class="muted">· ${esc(t.label)}</span>` : ""}</td><td>${esc(new Date(t.run_at).toLocaleString("es-PE"))}<div class="muted">${relative(t.run_at)}</div></td><td>${t.action === "on" ? "Encender" : "Apagar"}</td><td><button class="danger small" type="button" onclick="deleteTimer(${t.id})">Cancelar</button></td></tr>`,
               )
               .join("") +
             "</table></div>"
@@ -2817,7 +2817,7 @@
                     <div class="muted">${esc(d.category || "Dispositivo Tuya")} <span class="dot">·</span> ${esc(d.mac || "sin dirección MAC")}</div>
                   </div>
                   <div class="button-row">
-                    <label>LAN IP<input id="cloudIp${i}" placeholder="192.168.1.42"></label>
+                    <label>IP de LAN<input id="cloudIp${i}" placeholder="192.168.1.42"></label>
                     <label class="inline"><input id="cloudRelay${i}" type="checkbox" onchange="toggleRelay(${i})"> Via host relay</label>
                     <label class="hidden" id="cloudPortLabel${i}">Puerto de retransmisión<input id="cloudPort${i}" type="number" value="16668" min="1" max="65535"></label>
                     <button id="cloudImport${i}" type="button" onclick="importCloud(${i})">Probar e importar</button>
@@ -2843,7 +2843,7 @@
         const port = relay ? +$("#cloudPort" + i).value : 6668;
         const host = relay ? ip || "host.docker.internal" : ip;
         const button = $("#cloudImport" + i);
-        if (!host) return toast("Enter the plug's LAN IP first.", "warn");
+        if (!host) return toast("Introduce primero la IP de LAN del enchufe.", "warn");
         try {
           button.disabled = true;
           button.textContent = "Probando…";
