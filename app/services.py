@@ -548,11 +548,11 @@ async def check_supply_voltage_alert(
 
     if voltage < threshold and active is None:
         message = (
-            f"## ⚠️ Caída de tensión detectada\\n\\n"
-            f"**Tensión registrada:** {voltage:.2f} V  \\n"
-            f"**Umbral configurado:** {threshold:.2f} V  \\n"
-            f"**Enchufe de medición:** {device['name']}  \\n"
-            f"**Fecha y hora:** {formatted_time}  \\n\\n"
+            f"## ⚠️ Caída de tensión detectada\n\n"
+            f"**Tensión registrada:** {voltage:.2f} V  \n"
+            f"**Umbral configurado:** {threshold:.2f} V  \n"
+            f"**Enchufe de medición:** {device['name']}  \n"
+            f"**Fecha y hora:** {formatted_time}  \n\n"
             f"Socketeer registró una tensión inferior al umbral. "
             f"La lectura corresponde al enchufe de medición; confirma el valor "
             f"con un multímetro si puedes hacerlo de forma segura."
@@ -580,11 +580,11 @@ async def check_supply_voltage_alert(
                 (timestamp, active["id"]),
             )
         message = (
-            f"## ✅ Tensión recuperada\\n\\n"
-            f"**Tensión actual:** {voltage:.2f} V  \\n"
-            f"**Umbral de recuperación:** {recovery:.2f} V  \\n"
-            f"**Duración del evento:** {minutes} min {seconds} s (aprox.)  \\n"
-            f"**Fecha y hora:** {formatted_time}\\n\\n"
+            f"## ✅ Tensión recuperada\n\n"
+            f"**Tensión actual:** {voltage:.2f} V  \n"
+            f"**Umbral de recuperación:** {recovery:.2f} V  \n"
+            f"**Duración del evento:** {minutes} min {seconds} s (aprox.)  \n"
+            f"**Fecha y hora:** {formatted_time}\n\n"
             f"La tensión volvió a superar el umbral de recuperación."
         )
         await asyncio.to_thread(
