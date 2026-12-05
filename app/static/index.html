@@ -711,7 +711,7 @@
             onclick="cycleTheme()"
             aria-label="Cambiar tema de color"
           >
-            Theme
+            Tema
           </button>
           <nav class="button-row" aria-label="Navegación principal">
             <button
@@ -720,7 +720,7 @@
               type="button"
               onclick="showView('dashboard')"
             >
-              Dashboard</button
+              Panel</button
             ><button
               id="settingsTab"
               class="secondary"
@@ -935,7 +935,7 @@
             data-panel="panel-general"
             onclick="showPanel('panel-general')"
           >
-            General &amp; tariff</button
+            General y tarifa</button>
           ><button
             class="secondary small"
             type="button"
@@ -943,7 +943,7 @@
             data-panel="panel-plugs"
             onclick="showPanel('panel-plugs')"
           >
-            Plugs</button
+            Enchufes</button>
           ><button
             class="secondary small"
             type="button"
@@ -951,7 +951,7 @@
             data-panel="panel-automation"
             onclick="showPanel('panel-automation')"
           >
-            Automation</button
+            Automatización</button>
           ><button
             class="secondary small"
             type="button"
@@ -959,7 +959,7 @@
             data-panel="panel-data"
             onclick="showPanel('panel-data')"
           >
-            Data &amp; backup
+            Datos y copias de seguridad
           </button>
         </div>
 
@@ -1248,7 +1248,7 @@
                 type="button"
                 onclick="archiveHistory()"
               >
-                Run retention roll-up now</button
+                Consolidar historial ahora</button>
               ><a href="/api/backup"
                 ><button class="secondary" type="button">
                   Descargar copia de seguridad SQLite
@@ -1267,7 +1267,7 @@
                 >Archivo de copia de seguridad<input id="restoreFile" type="file" accept=".db"
               /></label>
               <button class="danger" type="button" onclick="restoreBackup()">
-                Restore database
+                Restaurar base de datos
               </button>
             </div>
           </div>
@@ -1350,7 +1350,7 @@
               type="button"
               onclick="inspectDps(+deviceEditForm.elements.id.value)"
             >
-              Inspect live channels
+              Inspeccionar canales en vivo
             </button>
           </div>
         </fieldset>
@@ -1381,7 +1381,7 @@
             class="secondary"
             onclick="deviceDialog.close()"
           >
-            Cancel
+            Cancelar
           </button>
         </div>
       </form>
@@ -1396,7 +1396,7 @@
       <div class="button-row" style="margin-top: 16px">
         <button type="button" onclick="applyDpsMapping()">Aplicar asignación</button
         ><button type="button" class="secondary" onclick="dpsDialog.close()">
-          Close
+          Cerrar
         </button>
       </div>
     </dialog>
@@ -1762,11 +1762,11 @@
         } catch (e) {
           consecutiveFailures += 1;
           $("#freshness").textContent =
-            `Reconnecting… (${consecutiveFailures})`;
+            `Reconectando… (${consecutiveFailures})`;
           $("#freshness").className = "pill bad";
           // Leave the last good dashboard on screen rather than blanking it.
           setConnectionError(
-            `Could not reach Socketeer: ${e.message || e}. Showing the last known values and retrying.`,
+            `No se pudo conectar con Socketeer: ${e.message || e}. Se muestran los últimos valores disponibles y se volverá a intentar.`,
           );
         } finally {
           const delay = Math.min(
@@ -2317,7 +2317,7 @@
             rows
               .map(
                 (s) =>
-                  `<tr><td>${esc(s.device_name)}</td><td>${esc(describeDays(s.days))}</td><td>${esc(s.at_time)}</td><td>${s.action === "on" ? "Encender" : "Apagar"}</td><td><button class="danger small" type="button" onclick="deleteSchedule(${s.id},'${esc(s.device_name)}')">Delete</button></td></tr>`,
+                  `<tr><td>${esc(s.device_name)}</td><td>${esc(describeDays(s.days))}</td><td>${esc(s.at_time)}</td><td>${s.action === "on" ? "Encender" : "Apagar"}</td><td><button class="danger small" type="button" onclick="deleteSchedule(${s.id},'${esc(s.device_name)}')">Eliminar</button></td></tr>`,
               )
               .join("") +
             "</table></div>"
@@ -2929,7 +2929,7 @@
             rows
               .map(
                 (x) =>
-                  `<tr><td>${esc(ago(x.created_at))}</td><td>${esc(x.kind)}</td><td>${esc(x.device_name)}</td><td>${x.action === "on" ? "Encender" : "Apagar"}</td><td><span class="${x.status === "success" ? "online" : x.status === "failed" ? "offline" : "warning"}">${esc(x.status)}</span>${x.attempt > 1 ? ` <span class="muted">· intento ${x.attempt}</span>` : ""}${x.message ? `<div class="muted">${esc(x.message)}</div>` : ""}</td></tr>`,
+                  `<tr><td>${esc(ago(x.created_at))}</td><td>${esc(x.kind)}</td><td>${esc(x.device_name)}</td><td>${x.action === "on" ? "Encender" : "Apagar"}</td><td><span class="${x.status === "success" ? "online" : x.status === "failed" ? "offline" : "warning"}">${esc(({success:"Correcto",failed:"Fallido",pending:"Pendiente"}[x.status] || x.status))}</span>${x.attempt > 1 ? ` <span class="muted">· intento ${x.attempt}</span>` : ""}${x.message ? `<div class="muted">${esc(x.message)}</div>` : ""}</td></tr>`,
               )
               .join("") +
             "</table></div>"
