@@ -742,7 +742,7 @@
                   onclick="setMetric('watts')"
                 >
                   Power
-                </button>
+                </button><button id="metricVoltage" class="secondary small" type="button" onclick="setMetric('voltage')">Voltage</button>
               </div>
               <div class="button-row" role="group" aria-label="Time range">
                 <button
@@ -1755,6 +1755,8 @@
         trendMetric = metric;
         $("#metricEnergy").classList.toggle("active", metric === "kwh");
         $("#metricPower").classList.toggle("active", metric === "watts");
+        $("#metricVoltage").classList.toggle("active", metric === "voltage");
+        $("#metricVoltage").classList.toggle("active", metric === "voltage");
         draw(trendRows);
       }
       function setTrendHours(n) {
@@ -1773,7 +1775,7 @@
         refresh();
       }
       function exportTrends() {
-        location = `/api/trends.csv?hours=${trendHours}&bucket=${trendBucket}${trendDevice ? "&device_id=" + trendDevice : ""}`;
+        location = trendMetric === "voltage" ? `/api/voltage.csv?hours=${trendHours}${trendDevice ? "&device_id=" + trendDevice : ""}` : `/api/trends.csv?hours=${trendHours}&bucket=${trendBucket}${trendDevice ? "&device_id=" + trendDevice : ""}`;
       }
       function bucketName() {
         return {
@@ -1814,7 +1816,7 @@
         const canvas = $("#trend");
         const empty = $("#chartEmpty");
         const values = trendRows.map((r) =>
-          trendMetric === "kwh" ? +r.kwh || 0 : +r.avg_watts || 0,
+          trendMetric === "kwh" ? +r.kwh || 0 : trendMetric === "voltage" ? +r.avg_voltage || 0 : +r.avg_watts || 0,
         );
         const peak = Math.max(...values, 0);
         renderTrendTable();
@@ -1854,7 +1856,7 @@
         ctx.fillStyle = ink;
         ctx.textAlign = "right";
         ctx.textBaseline = "middle";
-        const unit = trendMetric === "kwh" ? " kWh" : " W";
+        const unit = trendMetric === "kwh" ? " kWh" : trendMetric === "voltage" ? " V" : " W";
         for (let i = 0; i <= 4; i++) {
           const y = padTop + plotH - (i / 4) * plotH;
           ctx.beginPath();
@@ -1863,7 +1865,7 @@
           ctx.stroke();
           const v = (max * i) / 4;
           ctx.fillText(
-            (trendMetric === "kwh" ? v.toFixed(2) : Math.round(v)) + unit,
+            (trendMetric === "kwh" ? v.toFixed(2) : trendMetric === "voltage" ? v.toFixed(1) : Math.round(v)) + unit,
             padLeft - 7 * scale,
             y,
           );
