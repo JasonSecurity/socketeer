@@ -748,11 +748,35 @@ def trends_csv(hours: int = 24, bucket: str = "auto", device_id: int | None = No
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     output = io.StringIO()
-    writer = csv.DictWriter(output, fieldnames=["bucket", "kwh", "avg_watts", "samples"])
+    writer = csv.DictWriter(output, fieldnames=["bucket", "kwh", "avg_watts", "avg_voltage", "min_voltage", "max_voltage", "samples"])
     writer.writeheader()
     writer.writerows(rows)
     return Response(
         output.getvalue(),
         media_type="text/csv",
         headers={"Content-Disposition": "attachment; filename=socketeer-trends.csv"},
+    )
+
+
+@app.get("/api/voltage.csv")
+def voltage_csv(hours: int = 720, device_id: int | None = None):
+    """Export individual voltage samples so short dips remain visible."""
+    hours = min(max(hours, 1), 24 * 365)
+    since = (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
+    clause, params = (" AND r.device_id=?", [device_id]) if device_id is not None else ("", [])
+    rows = db.rows(
+        f"""SELECT r.captured_at AS timestamp_utc,d.name AS device,r.voltage AS voltage_v
+            FROM readings r JOIN devices d ON d.id=r.device_id
+            WHERE r.captured_at>=? AND r.voltage IS NOT NULL{clause}
+            ORDER BY r.captured_at""",
+        [since, *params],
+    )
+    output = io.StringIO()
+    writer = csv.DictWriter(output, fieldnames=["timestamp_utc", "device", "voltage_v"])
+    writer.writeheader()
+    writer.writerows(rows)
+    return Response(
+        output.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=socketeer-voltage-raw.csv"},
     )
