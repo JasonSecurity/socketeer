@@ -2098,6 +2098,13 @@
 
       $("#trend").addEventListener("pointerup", (e) => {
         if (trendMetric !== "voltage" || !trendPoints.length) return;
+        const effectiveBucket = trendBucket === "auto"
+          ? (trendHours <= 24 ? "minute15" : trendHours <= 168 ? "hour" : "day")
+          : trendBucket;
+        if (effectiveBucket !== "minute15") {
+          toast("Choose 24 hours or set aggregation to 15-minute to inspect raw samples.", "warn");
+          return;
+        }
         const rect = e.currentTarget.getBoundingClientRect();
         const scale = Math.min(3, window.devicePixelRatio || 1);
         const x = (e.clientX - rect.left) * scale;
