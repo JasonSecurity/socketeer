@@ -297,26 +297,42 @@ def test_supply_voltage_ntfy_alerts_once_and_notifies_recovery(client, monkeypat
     monkeypatch.setenv("SOCKETEER_VOLTAGE_ALERT_RECOVERY", "212")
     config = db.settings()
 
-    asyncio.run(services.check_supply_voltage_alert(
-        device, {"voltage": 208.3, "captured_at": datetime.now(UTC).isoformat()}, config
-    ))
-    asyncio.run(services.check_supply_voltage_alert(
-        device, {"voltage": 209.7, "captured_at": datetime.now(UTC).isoformat()}, config
-    ))
+    asyncio.run(
+        services.check_supply_voltage_alert(
+            device,
+            {"voltage": 208.3, "captured_at": datetime.now(UTC).isoformat()},
+            config,
+        )
+    )
+    asyncio.run(
+        services.check_supply_voltage_alert(
+            device,
+            {"voltage": 209.7, "captured_at": datetime.now(UTC).isoformat()},
+            config,
+        )
+    )
     assert len(sent) == 1
     active = db.row(
         "SELECT id FROM alerts WHERE kind='supply_voltage' AND resolved_at IS NULL"
     )
     assert active is not None
 
-    asyncio.run(services.check_supply_voltage_alert(
-        device, {"voltage": 211.0, "captured_at": datetime.now(UTC).isoformat()}, config
-    ))
+    asyncio.run(
+        services.check_supply_voltage_alert(
+            device,
+            {"voltage": 211.0, "captured_at": datetime.now(UTC).isoformat()},
+            config,
+        )
+    )
     assert len(sent) == 1, "hysteresis must prevent a premature recovery notification"
 
-    asyncio.run(services.check_supply_voltage_alert(
-        device, {"voltage": 214.7, "captured_at": datetime.now(UTC).isoformat()}, config
-    ))
+    asyncio.run(
+        services.check_supply_voltage_alert(
+            device,
+            {"voltage": 214.7, "captured_at": datetime.now(UTC).isoformat()},
+            config,
+        )
+    )
     assert len(sent) == 2
     assert db.row(
         "SELECT id FROM alerts WHERE kind='supply_voltage' AND resolved_at IS NULL"
