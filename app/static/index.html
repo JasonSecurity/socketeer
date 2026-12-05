@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -762,64 +762,64 @@
           <div class="card"><div id="alerts"></div></div>
         </section>
 
-        <section>
-          <h2>Energy, power &amp; voltage</h2>
+        <section lang="es">
+          <h2>Energía, potencia y tensión</h2>
           <div class="card">
-            <div class="chart-tools" aria-label="Chart controls">
-              <div class="button-row" role="group" aria-label="Metric">
+            <div class="chart-tools" aria-label="Controles del gráfico">
+              <div class="button-row" role="group" aria-label="Magnitud">
                 <button id="metricVoltage" class="secondary small active" type="button" onclick="setMetric('voltage')">Tensión</button><button
                   id="metricEnergy"
                   class="secondary small"
                   type="button"
                   onclick="setMetric('kwh')"
                 >
-                  Energy</button
+                  Energía</button
                 ><button
                   id="metricPower"
                   class="secondary small"
                   type="button"
                   onclick="setMetric('watts')"
                 >
-                  Power
+                  Potencia
                 </button>
               </div>
-              <div class="button-row" role="group" aria-label="Time range">
+              <div class="button-row" role="group" aria-label="Período">
                 <button
                   class="secondary small active"
                   type="button"
                   data-hours="24"
                   onclick="setTrendHours(24)"
                 >
-                  24 hours</button
+                  24 horas</button
                 ><button
                   class="secondary small"
                   type="button"
                   data-hours="168"
                   onclick="setTrendHours(168)"
                 >
-                  7 days</button
+                  7 días</button
                 ><button
                   class="secondary small"
                   type="button"
                   data-hours="720"
                   onclick="setTrendHours(720)"
                 >
-                  30 days
+                  30 días
                 </button>
               </div>
               <select
                 id="trendBucket"
-                aria-label="Aggregation"
+                aria-label="Agrupación"
                 onchange="setTrendBucket(this.value)"
               >
-                <option value="auto">Auto detail</option>
-                <option value="minute15">15-minute</option>
-                <option value="hour">Hourly</option>
-                <option value="day">Daily</option>
+                <option value="auto">Automática</option>
+                <option value="minute15">15 minutos</option>
+                <option value="hour">Por hora</option>
+                <option value="day">Por día</option>
               </select>
               <select
                 id="trendDevice"
-                aria-label="Plug"
+                aria-label="Enchufe"
                 onchange="setTrendDevice(this.value)"
               ></select>
               <span class="spacer"></span>
@@ -828,14 +828,14 @@
                 type="button"
                 onclick="exportTrends()"
               >
-                Download CSV
+                Exportar CSV
               </button>
             </div>
             <div class="chart-wrap">
               <canvas
                 id="trend"
                 role="img"
-                aria-label="Energy-use chart"
+                aria-label="Gráfico de energía, potencia y tensión"
               ></canvas>
               <div id="chartEmpty" class="chart-empty hidden"></div>
               <div id="trendTooltip" class="chart-tooltip" role="status"></div>
@@ -884,7 +884,7 @@
               </details>
             </section>
             <details>
-              <summary class="muted">View chart data as a table</summary>
+              <summary class="muted">Ver los datos del gráfico en una tabla</summary>
               <div class="table-scroll" id="trendTable"></div>
             </details>
           </div>
@@ -2011,13 +2011,13 @@
 
       function renderTrendTable() {
         if (!trendRows.length) {
-          $("#trendTable").innerHTML = '<p class="muted">No data.</p>';
+          $("#trendTable").innerHTML = '<p class="muted">No hay datos.</p>';
           return;
         }
         $("#trendTable").innerHTML =
           (trendMetric === "voltage"
             ? "<table><caption class='muted'>Tensión · promedio / mínimo / máximo</caption><tr><th>Intervalo</th><th>Promedio (V)</th><th>Mínimo (V)</th><th>Máximo (V)</th><th>Lecturas</th></tr>"
-            : "<table><caption class='muted'>Chart data</caption><tr><th>Bucket</th><th>Energy (kWh)</th><th>Average power (W)</th><th>Samples</th></tr>") +
+            : "<table><caption class='muted'>Datos del gráfico</caption><tr><th>Intervalo</th><th>Energía (kWh)</th><th>Potencia promedio (W)</th><th>Lecturas</th></tr>") +
           trendRows
             .map((r) => trendMetric === "voltage"
               ? `<tr><td>${esc(new Date(r.bucket).toLocaleString("es-PE"))}</td><td>${r.avg_voltage == null ? "—" : Number(r.avg_voltage).toFixed(2)}</td><td>${r.min_voltage == null ? "—" : Number(r.min_voltage).toFixed(2)}</td><td>${r.max_voltage == null ? "—" : Number(r.max_voltage).toFixed(2)}</td><td>${r.samples}</td></tr>`
