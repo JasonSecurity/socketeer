@@ -481,13 +481,17 @@ def check_budget_alerts(config: dict | None = None) -> None:
             resolve_alerts(device["id"], ("budget",))
 
 
-def publish_ntfy(title: str, message: str, priority: int = 4, tags: str = "electric_plug") -> None:
+def publish_ntfy(
+    title: str, message: str, priority: int = 4, tags: str = "electric_plug"
+) -> None:
     """Publish a Markdown notification using NTFY_* environment variables."""
     server = os.getenv("NTFY_SERVER_URL", "").strip().rstrip("/")
     token = os.getenv("NTFY_TOKEN", "")
     topic = os.getenv("NTFY_TOPIC", "").strip()
     if not server or not token or not topic:
-        logger.warning("Voltage alert not sent: NTFY_SERVER_URL, NTFY_TOKEN or NTFY_TOPIC is missing")
+        logger.warning(
+            "Voltage alert not sent: NTFY_SERVER_URL, NTFY_TOKEN or NTFY_TOPIC is missing"
+        )
         return
     if not server.startswith(("https://", "http://")):
         logger.warning("Voltage alert not sent: NTFY_SERVER_URL must use HTTP or HTTPS")
@@ -499,7 +503,8 @@ def publish_ntfy(title: str, message: str, priority: int = 4, tags: str = "elect
         data=message.encode("utf-8"),
         method="POST",
         headers={
-            "Authorization": "Basic " + base64.b64encode(token.encode("utf-8")).decode("ascii"),
+            "Authorization": "Basic "
+            + base64.b64encode(token.encode("utf-8")).decode("ascii"),
             "Title": title,
             "Priority": str(priority),
             "Tags": tags,
@@ -527,13 +532,13 @@ async def check_supply_voltage_alert(
     if voltage is None or voltage <= 0:
         return
     try:
-        threshold = float(os.getenv("SOCKETEER_VOLTAGE_ALERT_BELOW", "210"))
-        recovery = float(os.getenv("SOCKETEER_VOLTAGE_ALERT_RECOVERY", "212"))
+        threshold = float(os.getenv("SOCKETEER_VOLTAGE_ALERT_BELOW", "212"))
+        recovery = float(os.getenv("SOCKETEER_VOLTAGE_ALERT_RECOVERY", "214"))
     except ValueError:
-        logger.warning("Invalid voltage alert threshold; using 210/212 V defaults")
-        threshold, recovery = 210.0, 212.0
+        logger.warning("Invalid voltage alert threshold; using 212/214 V defaults")
+        threshold, recovery = 212.0, 214.0
     if not 0 < threshold < recovery <= 600:
-        threshold, recovery = 210.0, 212.0
+        threshold, recovery = 212.0, 214.0
 
     active = db.row(
         """SELECT id,created_at FROM alerts
@@ -572,7 +577,8 @@ async def check_supply_voltage_alert(
         logger.warning("Supply voltage alert opened at %.2f V", voltage)
     elif active is not None and voltage >= recovery:
         started = datetime.fromisoformat(active["created_at"].replace("Z", "+00:00"))
-        elapsed = max(0, int((datetime.fromisoformat(timestamp.replace("Z", "+00:00")) - started).total_seconds()))
+        recovered_at = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+        elapsed = max(0, int((recovered_at - started).total_seconds()))
         minutes, seconds = divmod(elapsed, 60)
         with db.connection() as con:
             con.execute(
