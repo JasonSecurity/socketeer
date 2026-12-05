@@ -571,7 +571,7 @@ async def check_supply_voltage_alert(
             publish_ntfy,
             "Socketeer · Caída de tensión",
             message,
-            5,
+            4,
             "warning,voltage",
         )
         logger.warning("Supply voltage alert opened at %.2f V", voltage)
