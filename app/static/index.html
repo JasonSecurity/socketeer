@@ -2078,6 +2078,11 @@
           list.innerHTML = "";
           return;
         }
+        if (!trendDevice && devices.length > 1) {
+          status.textContent = "Selecciona un enchufe en el filtro del gráfico para analizar sus intervalos de tensión.";
+          list.innerHTML = "";
+          return;
+        }
         if (!Number.isFinite(threshold) || threshold < 0 || threshold > 600) {
           status.textContent = "El umbral debe estar entre 0 y 600 V.";
           list.innerHTML = "";
