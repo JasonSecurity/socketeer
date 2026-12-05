@@ -287,54 +287,58 @@ def test_voltage_detail_rejects_windows_longer_than_one_hour(client):
 
 
 
-def test_supply_voltage_ntfy_alerts_once_and_notifies_recovery(client, monkeypatch):
+def test_adaptive_supply_voltage_alerts_escalation_and_recovery(client, monkeypatch):
     device_id = make_device(client, name="Voltage monitor")
     device = db.rows("SELECT * FROM devices WHERE id=?", (device_id,))[0]
     sent = []
     monkeypatch.setattr(services, "publish_ntfy", lambda *args: sent.append(args))
-    monkeypatch.setenv("SOCKETEER_VOLTAGE_ALERT_BELOW", "210")
-    monkeypatch.setenv("SOCKETEER_VOLTAGE_ALERT_RECOVERY", "212")
+    monkeypatch.setenv("SOCKETEER_VOLTAGE_ALERT_BELOW", "212")
+    monkeypatch.setenv("SOCKETEER_VOLTAGE_ALERT_RECOVERY", "214")
+    monkeypatch.setenv("SOCKETEER_VOLTAGE_ALERT_ESCALATION_STEP", "3")
     config = db.settings()
+    start = datetime.now(UTC) - timedelta(minutes=4)
 
-    asyncio.run(
-        services.check_supply_voltage_alert(
-            device,
-            {"voltage": 208.3, "captured_at": datetime.now(UTC).isoformat()},
-            config,
+    def sample(offset, voltage):
+        captured_at = (start + timedelta(seconds=offset)).isoformat()
+        with db.connection() as con:
+            con.execute(
+                """INSERT INTO readings(device_id,captured_at,voltage,energy_delta_kwh)
+                   VALUES(?,?,?,0)""",
+                (device_id, captured_at, voltage),
+            )
+        asyncio.run(
+            services.check_supply_voltage_alert(
+                device, {"voltage": voltage, "captured_at": captured_at}, config
+            )
         )
-    )
-    asyncio.run(
-        services.check_supply_voltage_alert(
-            device,
-            {"voltage": 209.7, "captured_at": datetime.now(UTC).isoformat()},
-            config,
-        )
-    )
+
+    # A stable baseline must not generate notifications.
+    for offset in range(0, 80, 10):
+        sample(offset, 215.4)
+    assert sent == []
+
+    # One low sample is treated as a possible glitch; the second confirms the fall.
+    sample(80, 208.0)
+    assert sent == []
+    sample(90, 208.0)
     assert len(sent) == 1
-    active = db.row(
-        "SELECT id FROM alerts WHERE kind='supply_voltage' AND resolved_at IS NULL"
-    )
-    assert active is not None
+    assert "Caída significativa" in sent[0][0]
+    assert "| Hora | Tensión |" in sent[0][1]
+    assert "🟢" in sent[0][1] and "🔴" in sent[0][1]
 
-    asyncio.run(
-        services.check_supply_voltage_alert(
-            device,
-            {"voltage": 211.0, "captured_at": datetime.now(UTC).isoformat()},
-            config,
-        )
-    )
-    assert len(sent) == 1, "hysteresis must prevent a premature recovery notification"
-
-    asyncio.run(
-        services.check_supply_voltage_alert(
-            device,
-            {"voltage": 214.7, "captured_at": datetime.now(UTC).isoformat()},
-            config,
-        )
-    )
+    # A new episode minimum 3 V below the previous minimum sends one escalation.
+    sample(100, 204.5)
     assert len(sent) == 2
+    assert "agravada" in sent[1][0].lower()
+
+    # A single rebound is insufficient to declare recovery.
+    sample(110, 214.7)
+    sample(120, 214.8)
+    assert len(sent) == 2
+    sample(130, 214.9)
+    assert len(sent) == 3
+    assert "Tensión recuperada" in sent[2][0]
     assert db.row(
         "SELECT id FROM alerts WHERE kind='supply_voltage' AND resolved_at IS NULL"
     ) is None
-    assert "Caída de tensión" in sent[0][0]
-    assert "Tensión recuperada" in sent[1][0]
+
