@@ -1928,12 +1928,13 @@
           return;
         }
         $("#trendTable").innerHTML =
-          "<table><caption class='muted'>Chart data</caption><tr><th>Bucket</th><th>Energy (kWh)</th><th>Average power (W)</th><th>Samples</th></tr>" +
+          (trendMetric === "voltage"
+            ? "<table><caption class='muted'>Voltage · average / min / max</caption><tr><th>Bucket</th><th>Average (V)</th><th>Minimum (V)</th><th>Maximum (V)</th><th>Samples</th></tr>"
+            : "<table><caption class='muted'>Chart data</caption><tr><th>Bucket</th><th>Energy (kWh)</th><th>Average power (W)</th><th>Samples</th></tr>") +
           trendRows
-            .map(
-              (r) =>
-                `<tr><td>${esc(new Date(r.bucket).toLocaleString())}</td><td>${(+r.kwh).toFixed(3)}</td><td>${r.avg_watts == null ? "—" : fmt(r.avg_watts)}</td><td>${r.samples}</td></tr>`,
-            )
+            .map((r) => trendMetric === "voltage"
+              ? `<tr><td>${esc(new Date(r.bucket).toLocaleString())}</td><td>${r.avg_voltage == null ? "—" : Number(r.avg_voltage).toFixed(2)}</td><td>${r.min_voltage == null ? "—" : Number(r.min_voltage).toFixed(2)}</td><td>${r.max_voltage == null ? "—" : Number(r.max_voltage).toFixed(2)}</td><td>${r.samples}</td></tr>`
+              : `<tr><td>${esc(new Date(r.bucket).toLocaleString())}</td><td>${(+r.kwh).toFixed(3)}</td><td>${r.avg_watts == null ? "—" : fmt(r.avg_watts)}</td><td>${r.samples}</td></tr>`)
             .join("") +
           "</table>";
       }
