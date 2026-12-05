@@ -1277,7 +1277,7 @@
             <p class="muted" style="margin: 0">
               Para solicitar una contraseña en el navegador, configura
               <code>SOCKETEER_AUTH_PASSWORD</code> en el archivo del servidor
-              <code>.env</code> y reinicia el contenedor. Déjala sin configurar para permitir el acceso desde la LAN de confianza. El <code>/api/health</code> endpoint permanece público para que los monitores de disponibilidad sigan funcionando.
+              <code>.env</code> y reinicia el contenedor. Déjala sin configurar para permitir el acceso desde la LAN de confianza. El el endpoint <code>/api/health</code> permanece público para que los monitores de disponibilidad sigan funcionando.
             </p>
           </div>
         </div>
@@ -1355,7 +1355,7 @@
           </div>
         </fieldset>
         <label
-          >Presupuesto mensual (céntimos)<input
+          >Presupuesto mensual (centavos)<input
             name="monthly_budget_cents"
             type="number"
             min="0"
@@ -2818,7 +2818,7 @@
                   </div>
                   <div class="button-row">
                     <label>IP de LAN<input id="cloudIp${i}" placeholder="192.168.1.42"></label>
-                    <label class="inline"><input id="cloudRelay${i}" type="checkbox" onchange="toggleRelay(${i})"> A través de host de retransmisión</label>
+                    <label class="inline"><input id="cloudRelay${i}" type="checkbox" onchange="toggleRelay(${i})"> Usar host de retransmisión</label>
                     <label class="hidden" id="cloudPortLabel${i}">Puerto de retransmisión<input id="cloudPort${i}" type="number" value="16668" min="1" max="65535"></label>
                     <button id="cloudImport${i}" type="button" onclick="importCloud(${i})">Probar e importar</button>
                   </div>
