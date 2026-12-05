@@ -1,7 +1,12 @@
 import asyncio
+import base64
 import logging
+import os
 import socket
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -476,6 +481,122 @@ def check_budget_alerts(config: dict | None = None) -> None:
             resolve_alerts(device["id"], ("budget",))
 
 
+def publish_ntfy(title: str, message: str, priority: int = 4, tags: str = "electric_plug") -> None:
+    """Publish a Markdown notification using NTFY_* environment variables."""
+    server = os.getenv("NTFY_SERVER_URL", "").strip().rstrip("/")
+    token = os.getenv("NTFY_TOKEN", "")
+    topic = os.getenv("NTFY_TOPIC", "").strip()
+    if not server or not token or not topic:
+        logger.warning("Voltage alert not sent: NTFY_SERVER_URL, NTFY_TOKEN or NTFY_TOPIC is missing")
+        return
+    if not server.startswith(("https://", "http://")):
+        logger.warning("Voltage alert not sent: NTFY_SERVER_URL must use HTTP or HTTPS")
+        return
+
+    url = f"{server}/{urllib.parse.quote(topic, safe='')}"
+    request = urllib.request.Request(
+        url,
+        data=message.encode("utf-8"),
+        method="POST",
+        headers={
+            "Authorization": "Basic " + base64.b64encode(token.encode("utf-8")).decode("ascii"),
+            "Title": title,
+            "Priority": str(priority),
+            "Tags": tags,
+            "Markdown": "yes",
+            "Content-Type": "text/markdown; charset=utf-8",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=8) as response:
+            if not 200 <= response.status < 300:
+                raise RuntimeError(f"ntfy returned HTTP {response.status}")
+    except (urllib.error.URLError, TimeoutError, OSError, RuntimeError):
+        logger.exception("Could not publish voltage notification to ntfy")
+
+
+async def check_supply_voltage_alert(
+    device: dict, reading: dict, config: dict | None = None
+) -> None:
+    """Notify once when supply voltage drops below the configured threshold.
+
+    A separate recovery threshold provides hysteresis, preventing repeated alerts
+    when voltage hovers around the low threshold.
+    """
+    voltage = reading.get("voltage")
+    if voltage is None or voltage <= 0:
+        return
+    try:
+        threshold = float(os.getenv("SOCKETEER_VOLTAGE_ALERT_BELOW", "210"))
+        recovery = float(os.getenv("SOCKETEER_VOLTAGE_ALERT_RECOVERY", "212"))
+    except ValueError:
+        logger.warning("Invalid voltage alert threshold; using 210/212 V defaults")
+        threshold, recovery = 210.0, 212.0
+    if not 0 < threshold < recovery <= 600:
+        threshold, recovery = 210.0, 212.0
+
+    active = db.row(
+        """SELECT id,created_at FROM alerts
+           WHERE device_id IS NULL AND kind='supply_voltage' AND resolved_at IS NULL
+           ORDER BY id DESC LIMIT 1"""
+    )
+    timestamp = reading.get("captured_at") or db.utc_now()
+    local_time = datetime.fromisoformat(timestamp.replace("Z", "+00:00")).astimezone(
+        ZoneInfo((config or db.settings())["timezone"])
+    )
+    formatted_time = local_time.strftime("%d/%m/%Y %H:%M:%S")
+
+    if voltage < threshold and active is None:
+        message = (
+            f"## ⚠️ Caída de tensión detectada\\n\\n"
+            f"**Tensión registrada:** {voltage:.2f} V  \\n"
+            f"**Umbral configurado:** {threshold:.2f} V  \\n"
+            f"**Enchufe de medición:** {device['name']}  \\n"
+            f"**Fecha y hora:** {formatted_time}  \\n\\n"
+            f"Socketeer registró una tensión inferior al umbral. "
+            f"La lectura corresponde al enchufe de medición; confirma el valor "
+            f"con un multímetro si puedes hacerlo de forma segura."
+        )
+        with db.connection() as con:
+            con.execute(
+                "INSERT INTO alerts(device_id,kind,message,created_at) VALUES(NULL,'supply_voltage',?,?)",
+                (f"Supply voltage {voltage:.2f} V below {threshold:.2f} V", timestamp),
+            )
+        await asyncio.to_thread(
+            publish_ntfy,
+            "Socketeer · Caída de tensión",
+            message,
+            5,
+            "warning,voltage",
+        )
+        logger.warning("Supply voltage alert opened at %.2f V", voltage)
+    elif active is not None and voltage >= recovery:
+        started = datetime.fromisoformat(active["created_at"].replace("Z", "+00:00"))
+        elapsed = max(0, int((datetime.fromisoformat(timestamp.replace("Z", "+00:00")) - started).total_seconds()))
+        minutes, seconds = divmod(elapsed, 60)
+        with db.connection() as con:
+            con.execute(
+                "UPDATE alerts SET resolved_at=? WHERE id=? AND resolved_at IS NULL",
+                (timestamp, active["id"]),
+            )
+        message = (
+            f"## ✅ Tensión recuperada\\n\\n"
+            f"**Tensión actual:** {voltage:.2f} V  \\n"
+            f"**Umbral de recuperación:** {recovery:.2f} V  \\n"
+            f"**Duración del evento:** {minutes} min {seconds} s (aprox.)  \\n"
+            f"**Fecha y hora:** {formatted_time}\\n\\n"
+            f"La tensión volvió a superar el umbral de recuperación."
+        )
+        await asyncio.to_thread(
+            publish_ntfy,
+            "Socketeer · Tensión recuperada",
+            message,
+            3,
+            "white_check_mark,voltage",
+        )
+        logger.info("Supply voltage recovered at %.2f V", voltage)
+
+
 async def _poll_one(device: dict, semaphore: asyncio.Semaphore, config: dict | None = None) -> None:
     async with semaphore:
         try:
@@ -485,6 +606,7 @@ async def _poll_one(device: dict, semaphore: asyncio.Semaphore, config: dict | N
             persist_reading(device["id"], reading)
             resolve_alerts(device["id"], ("offline",))
             check_power_alerts(device, reading, config)
+            await check_supply_voltage_alert(device, reading, config)
         except Exception as exc:
             mark_poll_failure(device, exc)
 
