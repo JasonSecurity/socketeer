@@ -6,9 +6,9 @@ import time
 import urllib.parse
 from datetime import UTC, datetime, timedelta
 from email.header import Header
+from zoneinfo import ZoneInfo
 
 import requests
-from zoneinfo import ZoneInfo
 
 from . import database as db
 
