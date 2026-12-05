@@ -229,3 +229,57 @@ def test_a_pre_rename_database_is_adopted_rather_than_ignored(tmp_path, monkeypa
     assert db.resolve_db_path(str(new), str(legacy)) == str(new)
     monkeypatch.setenv("SOCKETEER_DB", "/tmp/chosen.db")
     assert db.resolve_db_path(str(new), str(legacy)) == "/tmp/chosen.db"
+
+def test_voltage_detail_returns_raw_samples_and_estimates_time_below_threshold(client):
+    device_id = make_device(client)
+    start = datetime(2026, 12, 5, 8, 0, tzinfo=UTC)
+    samples = [
+        (0, 208.5),
+        (10, 208.0),
+        (20, 210.5),
+        (30, 208.0),
+        (40, 208.0),
+    ]
+    with db.connection() as con:
+        for offset, voltage in samples:
+            con.execute(
+                """INSERT INTO readings(device_id,captured_at,voltage,energy_delta_kwh)
+                   VALUES(?,?,?,0)""",
+                (device_id, (start + timedelta(seconds=offset)).isoformat(), voltage),
+            )
+
+    response = client.get(
+        "/api/voltage/detail",
+        params={
+            "start": start.isoformat(),
+            "end": (start + timedelta(minutes=15)).isoformat(),
+            "device_id": device_id,
+            "threshold_low": 209,
+            "threshold_high": 210,
+        },
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["count"] == 5
+    assert [item["voltage"] for item in body["samples"]] == [208.5, 208.0, 210.5, 208.0, 208.0]
+    assert body["minimum"] == 208.0
+    assert body["maximum"] == 210.5
+    low = body["thresholds"][0]
+    assert low["samples_below"] == 4
+    assert low["estimated_seconds_below"] == 30
+    assert low["longest_estimated_seconds_below"] == 20
+
+
+def test_voltage_detail_rejects_windows_longer_than_one_hour(client):
+    device_id = make_device(client)
+    start = datetime(2026, 12, 5, 8, 0, tzinfo=UTC)
+    response = client.get(
+        "/api/voltage/detail",
+        params={
+            "start": start.isoformat(),
+            "end": (start + timedelta(hours=2)).isoformat(),
+            "device_id": device_id,
+        },
+    )
+    assert response.status_code == 422
+
