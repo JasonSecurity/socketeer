@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="es">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -9,7 +9,7 @@
     <meta name="theme-color" content="#07191e" />
     <meta
       name="description"
-      content="Local monitoring, control and tariff-aware energy costs for Tuya smart plugs."
+      content="Supervisión local de consumo, control y tensión eléctrica para enchufes inteligentes Tuya."
     />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
@@ -458,6 +458,45 @@
         margin-bottom: 4px;
       }
 
+      .voltage-nav-controls,
+      .voltage-scan-controls {
+        display: flex;
+        align-items: end;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin: 10px 0;
+      }
+      .voltage-nav-controls label {
+        flex: 1 1 190px;
+      }
+      .voltage-scan-controls label {
+        flex: 0 1 260px;
+      }
+      .voltage-anomaly-list {
+        display: grid;
+        gap: 7px;
+        max-height: 340px;
+        overflow-y: auto;
+        margin-top: 10px;
+      }
+      .voltage-anomaly {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+        padding: 10px 12px;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: var(--panel);
+        text-align: left;
+        color: var(--ink);
+      }
+      .voltage-anomaly strong {
+        color: var(--danger);
+        font-variant-numeric: tabular-nums;
+      }
+
       /* ---------- tables ---------- */
       .table-scroll {
         overflow-x: auto;
@@ -728,7 +767,7 @@
           <div class="card">
             <div class="chart-tools" aria-label="Chart controls">
               <div class="button-row" role="group" aria-label="Metric">
-                <button id="metricVoltage" class="secondary small active" type="button" onclick="setMetric('voltage')">Voltage</button><button
+                <button id="metricVoltage" class="secondary small active" type="button" onclick="setMetric('voltage')">Tensión</button><button
                   id="metricEnergy"
                   class="secondary small"
                   type="button"
@@ -802,26 +841,45 @@
               <div id="trendTooltip" class="chart-tooltip" role="status"></div>
             </div>
             <p class="muted" id="trendStatus"></p>
-            <p class="muted" id="voltageDrillHint">Tap a 15-minute point on the voltage chart to inspect every stored reading in that interval. For longer ranges, choose 15-minute aggregation first.</p>
+            <p class="muted" id="voltageDrillHint">Selecciona un intervalo de 15 minutos en la lista o en el gráfico para consultar todas las lecturas registradas.</p>
+            <section id="voltageNavigator" aria-label="Navegador de tensión">
+              <h3>Explorar lecturas de tensión</h3>
+              <p class="muted">Ve directamente a un intervalo de 15 minutos o revisa los intervalos que registraron una tensión mínima inferior al umbral.</p>
+              <div class="voltage-nav-controls">
+                <button class="secondary small" type="button" onclick="shiftVoltageInterval(-1)" aria-label="Intervalo anterior">Anterior</button>
+                <label>Fecha y hora de inicio
+                  <input id="voltageIntervalTime" type="datetime-local" step="900">
+                </label>
+                <button class="secondary small" type="button" onclick="shiftVoltageInterval(1)" aria-label="Intervalo siguiente">Siguiente</button>
+                <button type="button" onclick="openSelectedVoltageInterval()">Abrir intervalo</button>
+              </div>
+              <div class="voltage-scan-controls">
+                <label>Mostrar intervalos con mínimo inferior a (V)
+                  <input id="voltageScanThreshold" type="number" min="0" max="600" step="0.1" value="210">
+                </label>
+                <span class="muted" id="voltageScanStatus" aria-live="polite"></span>
+              </div>
+              <div id="voltageAnomalyList" class="voltage-anomaly-list" aria-live="polite"></div>
+            </section>
             <section id="voltageDetail" class="hidden" aria-live="polite">
               <div class="button-row" style="justify-content:space-between;align-items:center">
-                <h3 id="voltageDetailTitle">Voltage detail</h3>
-                <button class="secondary small" type="button" onclick="closeVoltageDetail()">Close detail</button>
+                <h3 id="voltageDetailTitle">Detalle de tensión</h3>
+                <button class="secondary small" type="button" onclick="closeVoltageDetail()">Cerrar detalle</button>
               </div>
-              <p class="muted" id="voltageDetailSummary">Select a 15-minute point to inspect its raw samples.</p>
+              <p class="muted" id="voltageDetailSummary">Selecciona un intervalo de 15 minutos para consultar sus lecturas individuales.</p>
               <div class="button-row" style="align-items:end;margin:10px 0">
-                <label>Low threshold (V)<input id="voltageThresholdLow" type="number" min="0" max="600" step="0.1" value="209"></label>
-                <label>High threshold (V)<input id="voltageThresholdHigh" type="number" min="0" max="600" step="0.1" value="210"></label>
-                <button class="secondary small" type="button" onclick="reloadVoltageDetail()">Recalculate</button>
-                <button class="secondary small" type="button" onclick="exportVoltageDetail()">Download interval CSV</button>
+                <label>Umbral inferior (V)<input id="voltageThresholdLow" type="number" min="0" max="600" step="0.1" value="209"></label>
+                <label>Umbral superior (V)<input id="voltageThresholdHigh" type="number" min="0" max="600" step="0.1" value="210"></label>
+                <button class="secondary small" type="button" onclick="reloadVoltageDetail()">Recalcular</button>
+                <button class="secondary small" type="button" onclick="exportVoltageDetail()">Exportar intervalo CSV</button>
               </div>
               <div class="chart-wrap">
-                <canvas id="voltageDetailChart" role="img" aria-label="Raw voltage samples at ten-second intervals"></canvas>
+                <canvas id="voltageDetailChart" role="img" aria-label="Lecturas individuales de tensión"></canvas>
                 <div id="voltageDetailTooltip" class="chart-tooltip" role="status"></div>
               </div>
               <div class="table-scroll" id="voltageDetailStats"></div>
               <details>
-                <summary class="muted">Show individual 10-second readings</summary>
+                <summary class="muted">Mostrar lecturas individuales (intervalos aproximados de 10 segundos)</summary>
                 <div class="table-scroll" id="voltageDetailTable"></div>
               </details>
             </section>
@@ -1804,10 +1862,10 @@
       }
       function bucketName() {
         return {
-          auto: "Auto detail",
-          minute15: "15-minute",
-          hour: "Hourly",
-          day: "Daily",
+          auto: "Automática",
+          minute15: "15 minutos",
+          hour: "Por hora",
+          day: "Por día",
         }[trendBucket];
       }
       function themeColor(name) {
@@ -1846,6 +1904,8 @@
         const peak = Math.max(...values, 0);
         renderTrendTable();
         $("#voltageDrillHint").classList.toggle("hidden", trendMetric !== "voltage");
+        $("#voltageNavigator").classList.toggle("hidden", trendMetric !== "voltage");
+        if (trendMetric === "voltage") renderVoltageNavigator();
 
         if (!trendRows.length || peak === 0) {
           canvas.classList.add("hidden");
@@ -1966,11 +2026,81 @@
           "</table>";
       }
 
+      let voltageSelectedBucket = null;
+
+      function voltageBucketDate(value) {
+        const date = new Date(value);
+        date.setMinutes(Math.floor(date.getMinutes() / 15) * 15, 0, 0);
+        return date;
+      }
+
+      function localDateTimeValue(value) {
+        const date = new Date(value);
+        const pad = (part) => String(part).padStart(2, "0");
+        return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate()) + "T" + pad(date.getHours()) + ":" + pad(date.getMinutes());
+      }
+
+      function effectiveVoltageBucket() {
+        return trendBucket === "auto" ? (trendHours <= 24 ? "minute15" : trendHours <= 168 ? "hour" : "day") : trendBucket;
+      }
+
+      function openSelectedVoltageInterval() {
+        const value = $("#voltageIntervalTime").value;
+        if (!value) return toast("Selecciona una fecha y hora.", "warn");
+        const date = voltageBucketDate(new Date(value));
+        voltageSelectedBucket = date.toISOString();
+        $("#voltageIntervalTime").value = localDateTimeValue(date);
+        loadVoltageDetail(voltageSelectedBucket);
+      }
+
+      function shiftVoltageInterval(direction) {
+        const value = $("#voltageIntervalTime").value;
+        const base = value ? new Date(value) : new Date();
+        const next = voltageBucketDate(base);
+        next.setMinutes(next.getMinutes() + direction * 15);
+        voltageSelectedBucket = next.toISOString();
+        $("#voltageIntervalTime").value = localDateTimeValue(next);
+        loadVoltageDetail(voltageSelectedBucket);
+      }
+
+      function renderVoltageNavigator() {
+        const list = $("#voltageAnomalyList");
+        const status = $("#voltageScanStatus");
+        const threshold = Number($("#voltageScanThreshold").value || 210);
+        const input = $("#voltageIntervalTime");
+        if (!input.value && trendRows.length) {
+          const latest = voltageBucketDate(trendRows[trendRows.length - 1].bucket);
+          voltageSelectedBucket = latest.toISOString();
+          input.value = localDateTimeValue(latest);
+        }
+        if (effectiveVoltageBucket() !== "minute15") {
+          status.textContent = "Para detectar intervalos de 15 minutos, selecciona la agrupación «15 minutos».";
+          list.innerHTML = "";
+          return;
+        }
+        if (!Number.isFinite(threshold) || threshold < 0 || threshold > 600) {
+          status.textContent = "El umbral debe estar entre 0 y 600 V.";
+          list.innerHTML = "";
+          return;
+        }
+        const anomalies = trendRows.filter(row => row.min_voltage != null && Number(row.min_voltage) < threshold);
+        status.textContent = anomalies.length + " intervalos con mínimo inferior a " + threshold.toFixed(1) + " V en el período mostrado.";
+        list.innerHTML = anomalies.length ? anomalies.map(row => {
+          const start = new Date(row.bucket);
+          const end = new Date(start.getTime() + 15 * 60 * 1000);
+          const label = start.toLocaleString("es-PE", {day:"2-digit", month:"short", hour:"2-digit", minute:"2-digit"});
+          const endLabel = end.toLocaleTimeString("es-PE", {hour:"2-digit", minute:"2-digit"});
+          return '<button class="voltage-anomaly" type="button" onclick="loadVoltageDetail(\'' + esc(row.bucket) + '\')"><span><b>' + esc(label) + '</b><span class="muted"> – ' + esc(endLabel) + '</span></span><strong>Mín. ' + Number(row.min_voltage).toFixed(2) + ' V</strong></button>';
+        }).join("") : '<p class="muted">No se encontraron intervalos por debajo de este umbral en el período mostrado.</p>';
+      }
+
       async function loadVoltageDetail(bucket) {
         if (trendMetric !== "voltage") return;
+        voltageSelectedBucket = voltageBucketDate(bucket).toISOString();
+        $("#voltageIntervalTime").value = localDateTimeValue(voltageSelectedBucket);
         const selectedDevice = trendDevice || (devices.length === 1 ? String(devices[0].id) : "");
         if (!selectedDevice) {
-          toast("Select one plug before opening voltage detail.", "warn");
+          toast("Selecciona un enchufe antes de consultar el detalle de tensión.", "warn");
           return;
         }
         const start = new Date(bucket);
@@ -1978,7 +2108,7 @@
         const low = Number($("#voltageThresholdLow").value);
         const high = Number($("#voltageThresholdHigh").value);
         if (!Number.isFinite(low) || !Number.isFinite(high) || low < 0 || high < 0 || low > 600 || high > 600)
-          return toast("Thresholds must be between 0 and 600 V.", "warn");
+          return toast("Los umbrales deben estar entre 0 y 600 V.", "warn");
         const params = new URLSearchParams({
           start: start.toISOString(),
           end: end.toISOString(),
@@ -1987,8 +2117,8 @@
           threshold_high: String(high),
         });
         $("#voltageDetail").classList.remove("hidden");
-        $("#voltageDetailTitle").textContent = "Loading voltage detail…";
-        $("#voltageDetailSummary").textContent = "Fetching individual readings from SQLite.";
+        $("#voltageDetailTitle").textContent = "Cargando detalle de tensión…";
+        $("#voltageDetailSummary").textContent = "Consultando las lecturas individuales almacenadas.";
         try {
           voltageDetailData = await api("voltage/detail?" + params.toString());
           voltageDetailData.bucket = bucket;
@@ -1996,9 +2126,11 @@
           renderVoltageDetail();
         } catch (error) {
           voltageDetailData = null;
-          $("#voltageDetailSummary").textContent = "Could not load interval: " + error.message;
+          $("#voltageDetailSummary").textContent = "No se pudo cargar el intervalo: " + error.message;
         }
       }
+
+      $("#voltageScanThreshold").addEventListener("input", renderVoltageNavigator);
 
       function closeVoltageDetail() {
         $("#voltageDetail").classList.add("hidden");
@@ -2025,21 +2157,21 @@
       function renderVoltageDetail() {
         const data = voltageDetailData;
         if (!data) return;
-        $("#voltageDetailTitle").textContent = "Voltage detail · " + new Date(data.bucket).toLocaleString();
+        $("#voltageDetailTitle").textContent = "Detalle de tensión · " + new Date(data.bucket).toLocaleString("es-PE");
         const average = data.average == null ? "—" : Number(data.average).toFixed(2) + " V";
         const minimum = data.minimum == null ? "—" : Number(data.minimum).toFixed(2) + " V";
         const maximum = data.maximum == null ? "—" : Number(data.maximum).toFixed(2) + " V";
         $("#voltageDetailSummary").textContent = data.count
-          ? data.count + " raw samples · average " + average + " · minimum " + minimum + " · maximum " + maximum
-          : "No raw voltage samples were found in this interval.";
+          ? data.count + " lecturas · promedio " + average + " · mínimo " + minimum + " · máximo " + maximum
+          : "No se encontraron lecturas de tensión en este intervalo.";
         $("#voltageDetailStats").innerHTML = data.thresholds.map((item) =>
-          `<div class="card" style="margin:8px 0"><b>Below ${Number(item.threshold_v).toFixed(1)} V</b><div>${Math.floor(item.estimated_seconds_below / 60)} min ${Math.round(item.estimated_seconds_below % 60)} s estimated · longest continuous period ${Math.floor(item.longest_estimated_seconds_below / 60)} min ${Math.round(item.longest_estimated_seconds_below % 60)} s · ${item.samples_below} samples</div><span class="muted">Estimated from adjacent samples no more than 20 seconds apart; gaps are excluded.</span></div>`
+          `<div class="card" style="margin:8px 0"><b>Por debajo de ${Number(item.threshold_v).toFixed(1)} V</b><div>${Math.floor(item.estimated_seconds_below / 60)} min ${Math.round(item.estimated_seconds_below % 60)} s estimados · período continuo más largo: ${Math.floor(item.longest_estimated_seconds_below / 60)} min ${Math.round(item.longest_estimated_seconds_below % 60)} s · ${item.samples_below} lecturas</div><span class="muted">Estimación basada en lecturas consecutivas separadas por no más de 20 segundos; se excluyen los intervalos con interrupciones mayores.</span></div>`
         ).join("");
         $("#voltageDetailTable").innerHTML = data.samples.length
-          ? "<table><tr><th>Timestamp</th><th>Voltage (V)</th></tr>" + data.samples.map((item) =>
+          ? "<table><tr><th>Fecha y hora</th><th>Tensión (V)</th></tr>" + data.samples.map((item) =>
               `<tr><td>${esc(new Date(item.timestamp).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",second:"2-digit"}))}</td><td>${Number(item.voltage).toFixed(2)}</td></tr>`
             ).join("") + "</table>"
-          : '<p class="muted">No readings in this interval.</p>';
+          : '<p class="muted">No hay lecturas en este intervalo.</p>';
         drawVoltageDetailChart();
       }
 
@@ -2104,7 +2236,7 @@
           ? (trendHours <= 24 ? "minute15" : trendHours <= 168 ? "hour" : "day")
           : trendBucket;
         if (effectiveBucket !== "minute15") {
-          toast("Choose 24 hours or set aggregation to 15-minute to inspect raw samples.", "warn");
+          toast("Selecciona 24 horas o cambia la agrupación a 15 minutos para consultar las lecturas individuales.", "warn");
           return;
         }
         const rect = e.currentTarget.getBoundingClientRect();
