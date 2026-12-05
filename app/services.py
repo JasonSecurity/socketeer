@@ -1,14 +1,14 @@
 import asyncio
-import base64
 import logging
 import os
 import socket
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 from datetime import UTC, datetime, timedelta
+from email.header import Header
 from zoneinfo import ZoneInfo
+
+import requests
 
 from . import database as db
 
@@ -484,7 +484,7 @@ def check_budget_alerts(config: dict | None = None) -> None:
 def publish_ntfy(
     title: str, message: str, priority: int = 4, tags: str = "electric_plug"
 ) -> None:
-    """Publish a Markdown notification using NTFY_* environment variables."""
+    """Publish a UTF-8 Markdown notification to ntfy."""
     server = os.getenv("NTFY_SERVER_URL", "").strip().rstrip("/")
     token = os.getenv("NTFY_TOKEN", "")
     topic = os.getenv("NTFY_TOPIC", "").strip()
@@ -496,27 +496,27 @@ def publish_ntfy(
     if not server.startswith(("https://", "http://")):
         logger.warning("Voltage alert not sent: NTFY_SERVER_URL must use HTTP or HTTPS")
         return
+    if ":" not in token:
+        logger.warning("Voltage alert not sent: NTFY_TOKEN must use username:password format")
+        return
 
     url = f"{server}/{urllib.parse.quote(topic, safe='')}"
-    request = urllib.request.Request(
-        url,
-        data=message.encode("utf-8"),
-        method="POST",
-        headers={
-            "Authorization": "Basic "
-            + base64.b64encode(token.encode("utf-8")).decode("ascii"),
-            "Title": title,
-            "Priority": str(priority),
-            "Tags": tags,
-            "Markdown": "yes",
-            "Content-Type": "text/markdown; charset=utf-8",
-        },
-    )
     try:
-        with urllib.request.urlopen(request, timeout=8) as response:
-            if not 200 <= response.status < 300:
-                raise RuntimeError(f"ntfy returned HTTP {response.status}")
-    except (urllib.error.URLError, TimeoutError, OSError, RuntimeError):
+        response = requests.post(
+            url,
+            auth=tuple(token.split(":", 1)),
+            headers={
+                "X-Title": Header(title, "utf-8").encode(),
+                "Priority": str(priority),
+                "Tags": tags,
+                "Markdown": "yes",
+                "Content-Type": "text/markdown; charset=utf-8",
+            },
+            data=message.encode("utf-8"),
+            timeout=8,
+        )
+        response.raise_for_status()
+    except requests.RequestException:
         logger.exception("Could not publish voltage notification to ntfy")
 
 
