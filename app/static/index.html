@@ -728,9 +728,9 @@
           <div class="card">
             <div class="chart-tools" aria-label="Chart controls">
               <div class="button-row" role="group" aria-label="Metric">
-                <button
+                <button id="metricVoltage" class="secondary small active" type="button" onclick="setMetric('voltage')">Voltage</button><button
                   id="metricEnergy"
-                  class="secondary small active"
+                  class="secondary small"
                   type="button"
                   onclick="setMetric('kwh')"
                 >
@@ -742,7 +742,7 @@
                   onclick="setMetric('watts')"
                 >
                   Power
-                </button><button id="metricVoltage" class="secondary small" type="button" onclick="setMetric('voltage')">Voltage</button>
+                </button>
               </div>
               <div class="button-row" role="group" aria-label="Time range">
                 <button
@@ -802,6 +802,28 @@
               <div id="trendTooltip" class="chart-tooltip" role="status"></div>
             </div>
             <p class="muted" id="trendStatus"></p>
+            <section id="voltageDetail" class="hidden" aria-live="polite">
+              <div class="button-row" style="justify-content:space-between;align-items:center">
+                <h3 id="voltageDetailTitle">Voltage detail</h3>
+                <button class="secondary small" type="button" onclick="closeVoltageDetail()">Close detail</button>
+              </div>
+              <p class="muted" id="voltageDetailSummary">Select a 15-minute point to inspect its raw samples.</p>
+              <div class="button-row" style="align-items:end;margin:10px 0">
+                <label>Low threshold (V)<input id="voltageThresholdLow" type="number" min="0" max="600" step="0.1" value="209"></label>
+                <label>High threshold (V)<input id="voltageThresholdHigh" type="number" min="0" max="600" step="0.1" value="210"></label>
+                <button class="secondary small" type="button" onclick="reloadVoltageDetail()">Recalculate</button>
+                <button class="secondary small" type="button" onclick="exportVoltageDetail()">Download interval CSV</button>
+              </div>
+              <div class="chart-wrap">
+                <canvas id="voltageDetailChart" role="img" aria-label="Raw voltage samples at ten-second intervals"></canvas>
+                <div id="voltageDetailTooltip" class="chart-tooltip" role="status"></div>
+              </div>
+              <div class="table-scroll" id="voltageDetailStats"></div>
+              <details>
+                <summary class="muted">Show individual 10-second readings</summary>
+                <div class="table-scroll" id="voltageDetailTable"></div>
+              </details>
+            </section>
             <details>
               <summary class="muted">View chart data as a table</summary>
               <div class="table-scroll" id="trendTable"></div>
@@ -1434,9 +1456,11 @@
         trendHours = 24,
         trendBucket = "auto",
         trendDevice = "",
-        trendMetric = "kwh",
+        trendMetric = "voltage",
         trendRows = [],
         trendPoints = [],
+        voltageDetailData = null,
+        voltageDetailPoints = [],
         refreshTimer = 0,
         consecutiveFailures = 0,
         dpsContext = null;
@@ -1756,7 +1780,7 @@
         $("#metricEnergy").classList.toggle("active", metric === "kwh");
         $("#metricPower").classList.toggle("active", metric === "watts");
         $("#metricVoltage").classList.toggle("active", metric === "voltage");
-        $("#metricVoltage").classList.toggle("active", metric === "voltage");
+        if (metric !== "voltage") closeVoltageDetail();
         draw(trendRows);
       }
       function setTrendHours(n) {
@@ -1826,7 +1850,7 @@
           empty.classList.remove("hidden");
           empty.innerHTML = !trendRows.length
             ? "<div><b>No history yet for this range</b>Readings appear once a plug has been polled successfully.</div>"
-            : `<div><b>Every reading in this range is zero</b>${trendMetric === "kwh" ? "No energy was recorded." : "No power draw was recorded."} If a load really is connected, the plug's metering channels are probably mapped to the wrong DPS — use <b>Inspect live channels</b> on the plug to check.</div>`;
+            : `<div><b>Every reading in this range is zero</b>${trendMetric === "kwh" ? "No energy was recorded." : trendMetric === "voltage" ? "No voltage readings were recorded." : "No power draw was recorded."} ${trendMetric === "voltage" ? "" : "If a load really is connected, the plug's metering channels are probably mapped to the wrong DPS — use <b>Inspect live channels</b> on the plug to check."}</div>`;
           $("#trendStatus").textContent =
             `${bucketName()} · waiting for a non-zero reading`;
           return;
@@ -1919,7 +1943,8 @@
 
         const total = trendRows.reduce((n, r) => n + (+r.kwh || 0), 0);
         $("#trendStatus").textContent =
-          `${bucketName()} · ${trendDevice ? "selected plug" : "all plugs"} · ${total.toFixed(2)} kWh over the range · peak ${trendMetric === "kwh" ? peak.toFixed(3) + " kWh per bucket" : Math.round(peak) + " W average"}`;
+          `${bucketName()} · ${trendDevice ? "selected plug" : "all plugs"} · ${total.toFixed(2)} kWh over the range · ${trendMetric === "voltage" ? "peak " + peak.toFixed(2) + " V average" : "peak " + (trendMetric === "kwh" ? peak.toFixed(3) + " kWh per bucket" : Math.round(peak) + " W average")}`;
+        if (trendMetric !== "voltage") closeVoltageDetail();
       }
 
       function renderTrendTable() {
@@ -1938,6 +1963,149 @@
             .join("") +
           "</table>";
       }
+
+      async function loadVoltageDetail(bucket) {
+        if (trendMetric !== "voltage") return;
+        const selectedDevice = trendDevice || (devices.length === 1 ? String(devices[0].id) : "");
+        if (!selectedDevice) {
+          toast("Select one plug before opening voltage detail.", "warn");
+          return;
+        }
+        const start = new Date(bucket);
+        const end = new Date(start.getTime() + 15 * 60 * 1000);
+        const low = Number($("#voltageThresholdLow").value);
+        const high = Number($("#voltageThresholdHigh").value);
+        if (!Number.isFinite(low) || !Number.isFinite(high) || low < 0 || high < 0 || low > 600 || high > 600)
+          return toast("Thresholds must be between 0 and 600 V.", "warn");
+        const params = new URLSearchParams({
+          start: start.toISOString(),
+          end: end.toISOString(),
+          device_id: selectedDevice,
+          threshold_low: String(low),
+          threshold_high: String(high),
+        });
+        $("#voltageDetail").classList.remove("hidden");
+        $("#voltageDetailTitle").textContent = "Loading voltage detail…";
+        $("#voltageDetailSummary").textContent = "Fetching individual readings from SQLite.";
+        try {
+          voltageDetailData = await api("voltage/detail?" + params.toString());
+          voltageDetailData.bucket = bucket;
+          voltageDetailData.device_id = selectedDevice;
+          renderVoltageDetail();
+        } catch (error) {
+          voltageDetailData = null;
+          $("#voltageDetailSummary").textContent = "Could not load interval: " + error.message;
+        }
+      }
+
+      function closeVoltageDetail() {
+        $("#voltageDetail").classList.add("hidden");
+        voltageDetailData = null;
+        voltageDetailPoints = [];
+      }
+
+      function reloadVoltageDetail() {
+        if (voltageDetailData?.bucket) loadVoltageDetail(voltageDetailData.bucket);
+      }
+
+      function exportVoltageDetail() {
+        if (!voltageDetailData) return;
+        const start = new Date(voltageDetailData.bucket);
+        const end = new Date(start.getTime() + 15 * 60 * 1000);
+        const params = new URLSearchParams({
+          start: start.toISOString(),
+          end: end.toISOString(),
+          device_id: String(voltageDetailData.device_id),
+        });
+        location.href = "/api/voltage/detail.csv?" + params.toString();
+      }
+
+      function renderVoltageDetail() {
+        const data = voltageDetailData;
+        if (!data) return;
+        $("#voltageDetailTitle").textContent = "Voltage detail · " + new Date(data.bucket).toLocaleString();
+        const average = data.average == null ? "—" : Number(data.average).toFixed(2) + " V";
+        const minimum = data.minimum == null ? "—" : Number(data.minimum).toFixed(2) + " V";
+        const maximum = data.maximum == null ? "—" : Number(data.maximum).toFixed(2) + " V";
+        $("#voltageDetailSummary").textContent = data.count
+          ? data.count + " raw samples · average " + average + " · minimum " + minimum + " · maximum " + maximum
+          : "No raw voltage samples were found in this interval.";
+        $("#voltageDetailStats").innerHTML = data.thresholds.map((item) =>
+          `<div class="card" style="margin:8px 0"><b>Below ${Number(item.threshold_v).toFixed(1)} V</b><div>${Math.floor(item.estimated_seconds_below / 60)} min ${Math.round(item.estimated_seconds_below % 60)} s estimated · longest continuous period ${Math.floor(item.longest_estimated_seconds_below / 60)} min ${Math.round(item.longest_estimated_seconds_below % 60)} s · ${item.samples_below} samples</div><span class="muted">Estimated from adjacent samples no more than 20 seconds apart; gaps are excluded.</span></div>`
+        ).join("");
+        $("#voltageDetailTable").innerHTML = data.samples.length
+          ? "<table><tr><th>Timestamp</th><th>Voltage (V)</th></tr>" + data.samples.map((item) =>
+              `<tr><td>${esc(new Date(item.timestamp).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",second:"2-digit"}))}</td><td>${Number(item.voltage).toFixed(2)}</td></tr>`
+            ).join("") + "</table>"
+          : '<p class="muted">No readings in this interval.</p>';
+        drawVoltageDetailChart();
+      }
+
+      function drawVoltageDetailChart() {
+        const canvas = $("#voltageDetailChart");
+        const data = voltageDetailData?.samples || [];
+        const ctx = canvas.getContext("2d");
+        const scale = Math.min(3, window.devicePixelRatio || 1);
+        const width = (canvas.width = Math.max(1, canvas.clientWidth) * scale);
+        const height = (canvas.height = 220 * scale);
+        const padLeft = 58 * scale, padRight = 14 * scale, padTop = 14 * scale, padBottom = 30 * scale;
+        const plotW = width - padLeft - padRight, plotH = height - padTop - padBottom;
+        const ink = themeColor("--muted") || "#9cacb0";
+        const line = themeColor("--line") || "#294148";
+        const accent = themeColor("--accent") || "#54e2b0";
+        ctx.clearRect(0, 0, width, height);
+        voltageDetailPoints = [];
+        if (!data.length) return;
+        const values = data.map(item => Number(item.voltage));
+        const min = Math.min(...values), max = Math.max(...values);
+        const span = Math.max(1, max - min), low = min - span * 0.15, high = max + span * 0.15;
+        ctx.font = `${12 * scale}px system-ui`;
+        ctx.strokeStyle = line; ctx.lineWidth = scale; ctx.fillStyle = ink; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+        for (let i = 0; i <= 4; i++) {
+          const y = padTop + plotH - i / 4 * plotH;
+          ctx.beginPath(); ctx.moveTo(padLeft, y); ctx.lineTo(width - padRight, y); ctx.stroke();
+          ctx.fillText((low + (high - low) * i / 4).toFixed(1) + " V", padLeft - 7 * scale, y);
+        }
+        voltageDetailPoints = data.map((item, i) => ({
+          x: padLeft + (data.length === 1 ? plotW / 2 : i / (data.length - 1) * plotW),
+          y: padTop + plotH - (Number(item.voltage) - low) / (high - low) * plotH,
+        }));
+        ctx.beginPath();
+        voltageDetailPoints.forEach((point, i) => i ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y));
+        ctx.strokeStyle = accent; ctx.lineWidth = 2 * scale; ctx.stroke();
+        ctx.fillStyle = ink; ctx.textAlign = "center"; ctx.textBaseline = "top";
+        [0, Math.floor((data.length - 1) / 2), data.length - 1].forEach(index => {
+          const point = voltageDetailPoints[index];
+          if (point) ctx.fillText(new Date(data[index].timestamp).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",second:"2-digit"}), point.x, padTop + plotH + 8 * scale);
+        });
+      }
+
+      $("#voltageDetailChart").addEventListener("pointermove", (e) => {
+        if (!voltageDetailPoints.length || !voltageDetailData) return;
+        const rect = e.currentTarget.getBoundingClientRect();
+        const scale = Math.min(3, window.devicePixelRatio || 1);
+        const x = (e.clientX - rect.left) * scale;
+        const index = voltageDetailPoints.reduce((best, point, n) =>
+          Math.abs(point.x - x) < Math.abs(voltageDetailPoints[best].x - x) ? n : best, 0);
+        const sample = voltageDetailData.samples[index];
+        const tip = $("#voltageDetailTooltip");
+        tip.innerHTML = `<b>${esc(new Date(sample.timestamp).toLocaleTimeString())}</b><br>${Number(sample.voltage).toFixed(2)} V`;
+        tip.style.display = "block";
+        tip.style.left = Math.min(rect.width - 150, Math.max(8, e.clientX - rect.left + 12)) + "px";
+        tip.style.top = Math.max(6, e.clientY - rect.top - 55) + "px";
+      });
+      $("#voltageDetailChart").addEventListener("pointerleave", () => $("#voltageDetailTooltip").style.display = "none");
+
+      $("#trend").addEventListener("pointerup", (e) => {
+        if (trendMetric !== "voltage" || !trendPoints.length) return;
+        const rect = e.currentTarget.getBoundingClientRect();
+        const scale = Math.min(3, window.devicePixelRatio || 1);
+        const x = (e.clientX - rect.left) * scale;
+        const index = trendPoints.reduce((best, point, n) =>
+          Math.abs(point.x - x) < Math.abs(trendPoints[best].x - x) ? n : best, 0);
+        const row = trendRows[index];
+        if (row?.bucket) loadVoltageDetail(row.bucket);
+      });
 
       $("#trend").addEventListener("pointermove", (e) => {
         if (!trendPoints.length) return;
