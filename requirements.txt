@@ -5,3 +5,4 @@ tinytuya==1.16.0
 # Bundled IANA timezone database. Required on hosts without a system zoneinfo
 # (Windows, and slim base images), where every tariff lookup would otherwise fail.
 tzdata==2025.2
+requests==2.34.2
