@@ -523,62 +523,218 @@ def publish_ntfy(
 async def check_supply_voltage_alert(
     device: dict, reading: dict, config: dict | None = None
 ) -> None:
-    """Notify once when supply voltage drops below the configured threshold.
+    """Detect abrupt and sustained supply-voltage drops, with staged episode alerts."""
+    import statistics
 
-    A separate recovery threshold provides hysteresis, preventing repeated alerts
-    when voltage hovers around the low threshold.
-    """
     voltage = reading.get("voltage")
     if voltage is None or voltage <= 0:
         return
+
     try:
-        threshold = float(os.getenv("SOCKETEER_VOLTAGE_ALERT_BELOW", "212"))
-        recovery = float(os.getenv("SOCKETEER_VOLTAGE_ALERT_RECOVERY", "214"))
+        low_threshold = float(os.getenv("SOCKETEER_VOLTAGE_ALERT_BELOW", "212"))
+        recovery_threshold = float(os.getenv("SOCKETEER_VOLTAGE_ALERT_RECOVERY", "214"))
+        escalation_step = float(os.getenv("SOCKETEER_VOLTAGE_ALERT_ESCALATION_STEP", "3"))
     except ValueError:
-        logger.warning("Invalid voltage alert threshold; using 212/214 V defaults")
-        threshold, recovery = 212.0, 214.0
-    if not 0 < threshold < recovery <= 600:
-        threshold, recovery = 212.0, 214.0
+        logger.warning("Invalid voltage alert settings; using 212/214/3 V defaults")
+        low_threshold, recovery_threshold, escalation_step = 212.0, 214.0, 3.0
+    if not 0 < low_threshold < recovery_threshold <= 600:
+        low_threshold, recovery_threshold = 212.0, 214.0
+    if not 1 <= escalation_step <= 20:
+        escalation_step = 3.0
+
+    config = config or db.settings()
+    latest = db.row(
+        "SELECT captured_at FROM readings WHERE device_id=? ORDER BY captured_at DESC LIMIT 1",
+        (device["id"],),
+    )
+    timestamp = reading.get("captured_at") or (latest["captured_at"] if latest else db.utc_now())
+    current_time = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+    local_zone = ZoneInfo(config["timezone"])
 
     active = db.row(
         """SELECT id,created_at FROM alerts
            WHERE device_id IS NULL AND kind='supply_voltage' AND resolved_at IS NULL
            ORDER BY id DESC LIMIT 1"""
     )
-    timestamp = reading.get("captured_at") or db.utc_now()
-    local_time = datetime.fromisoformat(timestamp.replace("Z", "+00:00")).astimezone(
-        ZoneInfo((config or db.settings())["timezone"])
-    )
-    formatted_time = local_time.strftime("%d/%m/%Y %H:%M:%S")
 
-    if voltage < threshold and active is None:
+    def local_stamp(value: str) -> str:
+        return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(
+            local_zone
+        ).strftime("%d/%m/%Y %H:%M:%S")
+
+    def history_table(start_at: str | None = None) -> str:
+        if start_at:
+            rows = db.rows(
+                """SELECT captured_at,voltage FROM readings
+                   WHERE device_id=? AND captured_at>=? AND captured_at<=? AND voltage IS NOT NULL
+                   ORDER BY captured_at DESC LIMIT 9""",
+                (device["id"], start_at, timestamp),
+            )
+        else:
+            rows = db.rows(
+                """SELECT captured_at,voltage FROM readings
+                   WHERE device_id=? AND captured_at<=? AND voltage IS NOT NULL
+                   ORDER BY captured_at DESC LIMIT 9""",
+                (device["id"], timestamp),
+            )
+        rows.reverse()
+        lines = ["| Hora | Tensión |", "|---|---:|"]
+        for index, row in enumerate(rows):
+            is_current = row["captured_at"] == timestamp
+            marker = "🔴" if is_current else "🟢"
+            lines.append(
+                f"| {marker} {local_stamp(row['captured_at']).split(' ')[1]} "
+                f"| **{float(row['voltage']):.1f} V** |" if is_current
+                else f"| {marker} {local_stamp(row['captured_at']).split(' ')[1]} "
+                f"| {float(row['voltage']):.1f} V |"
+            )
+        return "\n".join(lines)
+
+    # The reference is the median of up to 3 minutes of earlier samples. Requiring
+    # enough samples and a meaningful time span avoids treating a short reconnect
+    # or sparse history as a stable baseline.
+    baseline_since = (current_time - timedelta(minutes=3)).isoformat()
+    baseline_rows = db.rows(
+        """SELECT captured_at,voltage FROM readings
+           WHERE device_id=? AND captured_at>=? AND captured_at<? AND voltage IS NOT NULL
+           ORDER BY captured_at DESC LIMIT 18""",
+        (device["id"], baseline_since, timestamp),
+    )
+    baseline_values = [float(row["voltage"]) for row in baseline_rows]
+    baseline = None
+    if len(baseline_rows) >= 6:
+        oldest = datetime.fromisoformat(
+            baseline_rows[-1]["captured_at"].replace("Z", "+00:00")
+        )
+        if current_time - oldest >= timedelta(seconds=60):
+            baseline = statistics.median(baseline_values)
+
+    previous = db.rows(
+        """SELECT captured_at,voltage FROM readings
+           WHERE device_id=? AND captured_at<? AND voltage IS NOT NULL
+           ORDER BY captured_at DESC LIMIT 2""",
+        (device["id"], timestamp),
+    )
+    previous_voltage = float(previous[0]["voltage"]) if previous else None
+
+    abrupt_drop = 0.0
+    abrupt_limit = 4.0
+    if baseline is not None:
+        abrupt_drop = baseline - float(voltage)
+        abrupt_limit = max(4.0, baseline * 0.02)
+
+    current_is_candidate = voltage < low_threshold or (
+        baseline is not None and abrupt_drop >= abrupt_limit
+    )
+    previous_is_candidate = False
+    if previous_voltage is not None:
+        previous_is_candidate = previous_voltage < low_threshold or (
+            baseline is not None and baseline - previous_voltage >= abrupt_limit
+        )
+
+    # A very large fall is urgent enough to notify immediately. Smaller events
+    # require two consecutive readings to suppress one-sample meter glitches.
+    immediate_drop = baseline is not None and (
+        abrupt_drop >= 8.0 or abrupt_drop >= baseline * 0.04
+    )
+    confirmed_drop = current_is_candidate and (previous_is_candidate or immediate_drop)
+
+    if active is None and confirmed_drop:
+        kind = "Caída crítica" if immediate_drop else "Caída significativa"
+        severity = "🚨" if immediate_drop else "🔴"
+        delta_text = (
+            f"**Referencia estable:** {baseline:.1f} V  \n"
+            f"**Variación:** -{abrupt_drop:.1f} V ({(abrupt_drop / baseline * 100):.1f} %)  \n"
+            if baseline is not None
+            else ""
+        )
         message = (
-            f"## ⚠️ Caída de tensión detectada\n\n"
-            f"**Tensión registrada:** {voltage:.2f} V  \n"
-            f"**Umbral configurado:** {threshold:.2f} V  \n"
-            f"**Enchufe de medición:** {device['name']}  \n"
-            f"**Fecha y hora:** {formatted_time}  \n\n"
-            f"Socketeer registró una tensión inferior al umbral. "
-            f"La lectura corresponde al enchufe de medición; confirma el valor "
-            f"con un multímetro si puedes hacerlo de forma segura."
+            f"## {severity} {kind} de tensión\n\n"
+            f"**Tensión detectada:** 🔴 **{voltage:.1f} V**  \n"
+            f"{delta_text}"
+            f"**Umbral de tensión baja:** {low_threshold:.1f} V  \n"
+            f"**Medidor:** {device['name']}  \n"
+            f"**Fecha y hora:** {local_stamp(timestamp)}\n\n"
+            f"### Lecturas recientes\n\n{history_table()}\n\n"
+            f"Se detectó una caída respecto a las lecturas anteriores. "
+            f"El valor procede del enchufe de medición y no sustituye una medición "
+            f"con un instrumento de referencia."
         )
         with db.connection() as con:
             con.execute(
                 "INSERT INTO alerts(device_id,kind,message,created_at) VALUES(NULL,'supply_voltage',?,?)",
-                (f"Supply voltage {voltage:.2f} V below {threshold:.2f} V", timestamp),
+                (f"Supply voltage event opened at {voltage:.1f} V", timestamp),
             )
         await asyncio.to_thread(
             publish_ntfy,
-            "Socketeer · Caída de tensión",
+            f"Socketeer · {kind} de tensión",
             message,
-            4,
-            "warning,voltage",
+            5 if immediate_drop else 4,
+            "rotating_light,warning,voltage" if immediate_drop else "warning,voltage",
         )
-        logger.warning("Supply voltage alert opened at %.2f V", voltage)
-    elif active is not None and voltage >= recovery:
-        started = datetime.fromisoformat(active["created_at"].replace("Z", "+00:00"))
-        recovered_at = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
-        elapsed = max(0, int((recovered_at - started).total_seconds()))
+        logger.warning(
+            "Supply voltage event opened at %.1f V (baseline=%s)",
+            voltage,
+            f"{baseline:.1f}" if baseline is not None else "unavailable",
+        )
+        return
+
+    if active is None:
+        return
+
+    started = active["created_at"]
+    previous_min = db.row(
+        """SELECT MIN(voltage) AS minimum FROM readings
+           WHERE device_id=? AND captured_at>=? AND captured_at<? AND voltage IS NOT NULL""",
+        (device["id"], started, timestamp),
+    )
+    minimum_before = previous_min["minimum"] if previous_min else None
+
+    # Send an escalation only when the episode reaches a new low at least
+    # escalation_step volts below the previous episode minimum.
+    if minimum_before is not None and voltage <= float(minimum_before) - escalation_step:
+        message = (
+            f"## 🚨 La caída de tensión se ha agravado\n\n"
+            f"**Nuevo mínimo:** 🔴 **{voltage:.1f} V**  \n"
+            f"**Mínimo anterior:** {float(minimum_before):.1f} V  \n"
+            f"**Empeoramiento adicional:** -{float(minimum_before) - voltage:.1f} V  \n"
+            f"**Inicio del episodio:** {local_stamp(started)}  \n"
+            f"**Fecha y hora:** {local_stamp(timestamp)}\n\n"
+            f"### Lecturas recientes\n\n{history_table(started)}"
+        )
+        await asyncio.to_thread(
+            publish_ntfy,
+            "Socketeer · Caída de tensión agravada",
+            message,
+            5,
+            "rotating_light,warning,voltage",
+        )
+
+    # Recovery requires three consecutive readings above the recovery threshold,
+    # with normal polling gaps. A single rebound cannot close the episode.
+    recovery_rows = db.rows(
+        """SELECT captured_at,voltage FROM readings
+           WHERE device_id=? AND captured_at<=? AND voltage IS NOT NULL
+           ORDER BY captured_at DESC LIMIT 3""",
+        (device["id"], timestamp),
+    )
+    recovered = len(recovery_rows) == 3 and all(
+        float(row["voltage"]) >= recovery_threshold for row in recovery_rows
+    )
+    if recovered:
+        times = [
+            datetime.fromisoformat(row["captured_at"].replace("Z", "+00:00"))
+            for row in recovery_rows
+        ]
+        recovered = all(
+            0 <= (times[index] - times[index + 1]).total_seconds() <= 20
+            for index in range(2)
+        )
+
+    if recovered:
+        elapsed = max(0, int((current_time - datetime.fromisoformat(
+            started.replace("Z", "+00:00")
+        )).total_seconds()))
         minutes, seconds = divmod(elapsed, 60)
         with db.connection() as con:
             con.execute(
@@ -586,12 +742,16 @@ async def check_supply_voltage_alert(
                 (timestamp, active["id"]),
             )
         message = (
-            f"## ✅ Tensión recuperada\n\n"
-            f"**Tensión actual:** {voltage:.2f} V  \n"
-            f"**Umbral de recuperación:** {recovery:.2f} V  \n"
-            f"**Duración del evento:** {minutes} min {seconds} s (aprox.)  \n"
-            f"**Fecha y hora:** {formatted_time}\n\n"
-            f"La tensión volvió a superar el umbral de recuperación."
+            f"## 🟢 Tensión recuperada\n\n"
+            f"**Tensión actual:** 🟢 **{voltage:.1f} V**  \n"
+            f"**Umbral de recuperación:** {recovery_threshold:.1f} V  \n"
+            f"**Mínimo registrado:** {float(minimum_before):.1f} V  \n"
+            f"**Duración aproximada:** {minutes} min {seconds} s  \n"
+            f"**Inicio:** {local_stamp(started)}  \n"
+            f"**Recuperación confirmada:** {local_stamp(timestamp)}\n\n"
+            f"### Últimas lecturas\n\n{history_table(started)}\n\n"
+            f"La tensión superó el umbral de recuperación durante tres "
+            f"lecturas consecutivas."
         )
         await asyncio.to_thread(
             publish_ntfy,
@@ -600,7 +760,7 @@ async def check_supply_voltage_alert(
             3,
             "white_check_mark,voltage",
         )
-        logger.info("Supply voltage recovered at %.2f V", voltage)
+        logger.info("Supply voltage recovered at %.1f V", voltage)
 
 
 async def _poll_one(device: dict, semaphore: asyncio.Semaphore, config: dict | None = None) -> None:
