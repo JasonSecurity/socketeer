@@ -338,6 +338,7 @@ def test_adaptive_supply_voltage_alerts_escalation_and_recovery(client, monkeypa
     sample(130, 214.9)
     assert len(sent) == 3
     assert "Tensión recuperada" in sent[2][0]
+    assert "🔴" not in sent[2][1]
     assert db.row(
         "SELECT id FROM alerts WHERE kind='supply_voltage' AND resolved_at IS NULL"
     ) is None
