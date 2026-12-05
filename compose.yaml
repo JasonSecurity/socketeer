@@ -22,6 +22,12 @@ services:
       SOCKETEER_DB: ${SOCKETEER_DB:-}
       # Optional browser password: set SOCKETEER_AUTH_PASSWORD in .env.
       SOCKETEER_AUTH_PASSWORD: ${SOCKETEER_AUTH_PASSWORD:-${GRIDCONNECT_AUTH_PASSWORD:-}}
+      # Optional ntfy supply-voltage notifications.
+      NTFY_SERVER_URL: ${NTFY_SERVER_URL:-}
+      NTFY_TOKEN: ${NTFY_TOKEN:-}
+      NTFY_TOPIC: ${NTFY_TOPIC:-}
+      SOCKETEER_VOLTAGE_ALERT_BELOW: ${SOCKETEER_VOLTAGE_ALERT_BELOW:-210}
+      SOCKETEER_VOLTAGE_ALERT_RECOVERY: ${SOCKETEER_VOLTAGE_ALERT_RECOVERY:-212}
     healthcheck:
       test:
         [
