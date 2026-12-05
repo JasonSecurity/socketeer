@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="es">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -697,24 +697,23 @@
         <div>
           <h1>Socketeer</h1>
           <p class="sub">
-            Local control, energy history and tariff-aware costs for your smart
-            plugs.
+            Control local, historial de consumo y costos según la tarifa de tus enchufes inteligentes.
           </p>
         </div>
         <div class="button-row">
           <span id="freshness" class="pill" role="status" aria-live="polite"
-            >Connecting…</span
+            >Conectando…</span
           >
           <button
             id="themeToggle"
             class="secondary small"
             type="button"
             onclick="cycleTheme()"
-            aria-label="Change colour theme"
+            aria-label="Cambiar tema de color"
           >
             Theme
           </button>
-          <nav class="button-row" aria-label="Main navigation">
+          <nav class="button-row" aria-label="Navegación principal">
             <button
               id="dashboardTab"
               class="secondary active"
@@ -728,7 +727,7 @@
               type="button"
               onclick="showView('settings')"
             >
-              Settings &amp; devices
+              Ajustes y dispositivos
             </button>
           </nav>
         </div>
@@ -739,26 +738,26 @@
       <section id="dashboardView">
         <div class="grid">
           <div class="card">
-            <div class="label">Live load</div>
+            <div class="label">Potencia instantánea</div>
             <div class="value" id="watts">—</div>
-            <div class="muted" id="wattsNote">Plugs reporting now</div>
+            <div class="muted" id="wattsNote">Enchufes que informan ahora</div>
           </div>
           <div class="card">
-            <div class="label">Today</div>
+            <div class="label">Hoy</div>
             <div class="value" id="today">—</div>
           </div>
           <div class="card">
-            <div class="label">This week</div>
+            <div class="label">Esta semana</div>
             <div class="value" id="week">—</div>
           </div>
           <div class="card">
-            <div class="label">This month</div>
+            <div class="label">Este mes</div>
             <div class="value" id="month">—</div>
           </div>
         </div>
 
         <section id="alertsSection" class="hidden">
-          <h2>Needs attention</h2>
+          <h2>Requiere atención</h2>
           <div class="card"><div id="alerts"></div></div>
         </section>
 
@@ -868,8 +867,7 @@
               </div>
               <p class="muted" id="voltageDetailSummary">Selecciona un intervalo de 15 minutos para consultar sus lecturas individuales.</p>
               <div class="button-row" style="align-items:end;margin:10px 0">
-                <label>Umbral inferior (V)<input id="voltageThresholdLow" type="number" min="0" max="600" step="0.1" value="209"></label>
-                <label>Umbral superior (V)<input id="voltageThresholdHigh" type="number" min="0" max="600" step="0.1" value="210"></label>
+                <label>Umbral de análisis (V)<input id="voltageThreshold" type="number" min="0" max="600" step="0.1" value="210"></label>
                 <button class="secondary small" type="button" onclick="reloadVoltageDetail()">Recalcular</button>
                 <button class="secondary small" type="button" onclick="exportVoltageDetail()">Exportar intervalo CSV</button>
               </div>
@@ -891,37 +889,37 @@
         </section>
 
         <section>
-          <h2>Plugs</h2>
-          <div class="card"><div id="devices">Loading…</div></div>
+          <h2>Enchufes</h2>
+          <div class="card"><div id="devices">Cargando…</div></div>
         </section>
 
         <section>
-          <h2>One-off timers</h2>
+          <h2>Temporizadores puntuales</h2>
           <div class="card">
             <form id="timerForm">
               <label
-                >Plug<select
+                >Enchufe<select
                   name="device_id"
                   id="timerDevice"
                   required
                 ></select></label
               ><label
-                >Run at<input
+                >Ejecutar el<input
                   name="run_at"
                   type="datetime-local"
                   required /></label
               ><label
-                >Action<select name="action">
-                  <option value="off">Turn off</option>
-                  <option value="on">Turn on</option>
+                >Acción<select name="action">
+                  <option value="off">Apagar</option>
+                  <option value="on">Encender</option>
                 </select></label
               ><label
-                >Optional label<input
+                >Etiqueta opcional<input
                   name="label"
                   maxlength="120"
-                  placeholder="e.g. Heater safety cutoff"
+                  placeholder="p. ej., apagado de seguridad del calefactor"
               /></label>
-              <button>Add one-off timer</button>
+              <button>Añadir temporizador</button>
             </form>
             <div id="timers" class="muted"></div>
           </div>
@@ -929,7 +927,7 @@
       </section>
 
       <section id="settingsBox" class="hidden">
-        <div class="subnav" role="tablist" aria-label="Settings sections">
+        <div class="subnav" role="tablist" aria-label="Secciones de ajustes">
           <button
             class="secondary small active"
             type="button"
@@ -966,46 +964,46 @@
         </div>
 
         <div id="panel-general" class="settings-panel">
-          <h2>General &amp; tariff</h2>
+          <h2>General y tarifa</h2>
           <div class="card">
             <form id="settingsForm">
               <label
-                >Poll every (seconds)<input
+                >Consultar cada (segundos)<input
                   name="poll_interval_seconds"
                   type="number"
                   min="3"
                   max="3600"
                   required /></label
               ><label
-                >Currency<input
+                >Moneda<input
                   name="currency"
                   maxlength="3"
                   pattern="[A-Za-z]{3}"
                   required /></label
               ><label
-                >Timezone<input name="timezone" list="timezones" required />
+                >Zona horaria<input name="timezone" list="timezones" required />
                 <datalist id="timezones"></datalist></label
               ><label
-                >Tariff type<select
+                >Tipo de tarifa<select
                   name="tariff_mode"
                   onchange="syncTariffMode()"
                 >
-                  <option value="flat">Flat rate</option>
-                  <option value="time_of_use">Peak / off-peak</option>
+                  <option value="flat">Tarifa fija</option>
+                  <option value="time_of_use">Horario punta / fuera de punta</option>
                 </select></label
               ><label
-                >Flat tariff (c/kWh)<input
+                >Tarifa fija (c/kWh)<input
                   name="flat_rate_cents"
                   type="number"
                   step="0.01"
                   min="0" /></label
               ><label class="inline"
-                ><input name="gst_included" type="checkbox" /> Prices include
+                ><input name="gst_included" type="checkbox" /> Los precios incluyen
                 GST</label
               >
 
               <fieldset class="wide" id="touFieldset">
-                <legend>Peak / off-peak periods</legend>
+                <legend>Períodos punta y fuera de punta</legend>
                 <div id="touRows"></div>
                 <div class="button-row" style="margin-top: 10px">
                   <button
@@ -1019,7 +1017,7 @@
               </fieldset>
 
               <fieldset class="wide">
-                <legend>Alerts</legend>
+                <legend alert>Alertas</legend>
                 <div
                   style="
                     display: grid;
@@ -1031,33 +1029,33 @@
                     ><input name="alerts_enabled" type="checkbox" /> Enable
                     alerts</label
                   ><label
-                    >Offline alert after (minutes)<input
+                    >Alertar si está desconectado durante (minutos)<input
                       name="alert_offline_minutes"
                       type="number"
                       min="0"
                       max="10080" /></label
                   ><label
-                    >Sustained-load window (minutes)<input
+                    >Duración de carga sostenida (minutos)<input
                       name="sustained_load_minutes"
                       type="number"
                       min="0"
                       max="1440" /></label
                   ><label
-                    >Sustained-load threshold (% of limit)<input
+                    >Umbral de carga sostenida (% del límite)<input
                       name="sustained_load_percent"
                       type="number"
                       min="0"
                       max="100"
                       step="1" /></label
                   ><label
-                    >Nominal supply voltage (V)<input
+                    >Tensión nominal de alimentación (V)<input
                       name="nominal_voltage"
                       type="number"
                       min="0"
                       max="600"
                       step="1" /></label
                   ><label
-                    >Voltage tolerance (%)<input
+                    >Tolerancia de tensión (%)<input
                       name="voltage_tolerance_percent"
                       type="number"
                       min="0"
@@ -1066,29 +1064,26 @@
                   /></label>
                 </div>
                 <p class="muted" style="margin-bottom: 0">
-                  A sustained-load alert fires when a plug stays above the
-                  chosen share of its own watt limit for the whole window — the
-                  pattern that overheats a plug run near its rating for hours.
+                  La alerta de carga sostenida se activa cuando un enchufe supera el porcentaje elegido de su propio límite de potencia durante todo el período. Este patrón puede sobrecalentar un enchufe que funciona cerca de su capacidad durante horas.
                 </p>
               </fieldset>
-              <button>Save settings</button>
+              <button>Guardar ajustes</button>
             </form>
           </div>
         </div>
 
         <div id="panel-plugs" class="settings-panel hidden">
-          <h2>Your plugs</h2>
-          <div class="card"><div id="deviceAdmin">Loading…</div></div>
+          <h2>Tus enchufes</h2>
+          <div class="card"><div id="deviceAdmin">Cargando…</div></div>
 
-          <h2>Import from a Tuya / Grid Connect account</h2>
+          <h2>Importar desde una cuenta de Tuya / Grid Connect</h2>
           <div class="card">
             <p class="muted" style="margin-top: 0">
-              Credentials are used for this request only and are never written
-              to the database.
+              Las credenciales se utilizan únicamente para esta solicitud y nunca se guardan en la base de datos.
             </p>
             <form id="cloudForm">
               <label
-                >Tuya region<select name="api_region">
+                >Región de Tuya<select name="api_region">
                   <option value="us">US</option>
                   <option value="us-e">US East</option>
                   <option value="eu">EU</option>
@@ -1097,40 +1092,40 @@
                   <option value="sg">Singapore</option>
                   <option value="in">India</option>
                 </select></label
-              ><label>Cloud Access ID<input name="api_key" required /></label
+              ><label>ID de acceso a Cloud<input name="api_key" required /></label
               ><label
-                >Cloud Access Secret<input
+                >Clave secreta de Cloud<input
                   name="api_secret"
                   type="password"
                   autocomplete="off"
                   required /></label
               ><label
-                >Optional linked device ID<input name="api_device_id"
+                >ID de dispositivo vinculado (opcional)<input name="api_device_id"
               /></label>
-              <button>Find linked devices</button>
+              <button>Buscar dispositivos vinculados</button>
             </form>
             <div id="cloudResults" class="muted" style="margin-top: 13px"></div>
           </div>
 
-          <h2>Add a plug manually</h2>
+          <h2>Añadir un enchufe manualmente</h2>
           <div class="card">
             <form id="deviceForm">
               <label
-                >Name<input
+                >Nombre<input
                   name="name"
                   required
-                  placeholder="Office heater" /></label
+                  placeholder="Calefactor de oficina" /></label
               ><label
-                >LAN IP / relay host<input
+                >IP de LAN / host de retransmisión<input
                   name="ip_address"
                   required
                   placeholder="192.168.1.42" /></label
               ><label
-                >Tuya device ID<input name="tuya_device_id" required /></label
-              ><label>Local key<input name="local_key" required /></label
+                >ID de dispositivo Tuya<input name="tuya_device_id" required /></label
+              ><label>Clave local<input name="local_key" required /></label
               ><label
-                >Protocol<select name="protocol_version">
-                  <option value="">Detect automatically</option>
+                >Protocolo<select name="protocol_version">
+                  <option value="">Detectar automáticamente</option>
                   <option>3.1</option>
                   <option>3.2</option>
                   <option>3.3</option>
@@ -1138,7 +1133,7 @@
                   <option>3.5</option>
                 </select></label
               ><label
-                >Tuya TCP port<input
+                >Puerto TCP de Tuya<input
                   name="tuya_port"
                   value="6668"
                   type="number"
@@ -1146,7 +1141,7 @@
                   max="65535"
               /></label>
               <fieldset class="wide">
-                <legend>Metering channels (defaults suit most plugs)</legend>
+                <legend>Canales de medición (los valores predeterminados sirven para la mayoría de enchufes)</legend>
                 <div
                   style="
                     display: grid;
@@ -1154,34 +1149,34 @@
                     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
                   "
                 >
-                  <label>Switch DPS<input name="switch_dps" value="1" /></label
-                  ><label>Watts DPS<input name="watts_dps" value="19" /></label
+                  <label>DPS del interruptor<input name="switch_dps" value="1" /></label
+                  ><label>DPS de potencia<input name="watts_dps" value="19" /></label
                   ><label
-                    >Voltage DPS<input name="voltage_dps" value="20" /></label
+                    >DPS de tensión<input name="voltage_dps" value="20" /></label
                   ><label
-                    >Current DPS<input name="current_dps" value="18" /></label
+                    >DPS de corriente<input name="current_dps" value="18" /></label
                   ><label
-                    >Energy DPS<input name="energy_dps" value="17" /></label
+                    >DPS de energía<input name="energy_dps" value="17" /></label
                   ><label
-                    >Watts scale<input
+                    >Escala de potencia<input
                       name="power_scale"
                       value="0.1"
                       type="number"
                       step="any" /></label
                   ><label
-                    >Voltage scale<input
+                    >Escala de tensión<input
                       name="voltage_scale"
                       value="0.1"
                       type="number"
                       step="any" /></label
                   ><label
-                    >Current scale<input
+                    >Escala de corriente<input
                       name="current_scale"
                       value="0.001"
                       type="number"
                       step="any" /></label
                   ><label
-                    >Energy scale<input
+                    >Escala de energía<input
                       name="energy_scale"
                       value="0.01"
                       type="number"
@@ -1189,66 +1184,63 @@
                   /></label>
                 </div>
                 <p class="muted" style="margin-bottom: 0">
-                  Not sure? Add the plug with the defaults, then use
-                  <b>Inspect channels</b> on it to see its live values and
-                  correct the mapping.
+                  ¿No estás seguro? Añade el enchufe con los valores predeterminados y luego usa <b>Inspeccionar canales</b> para ver sus valores en vivo y corregir la asignación.
                 </p>
               </fieldset>
-              <button>Add plug</button>
+              <button>Añadir enchufe</button>
             </form>
           </div>
         </div>
 
         <div id="panel-automation" class="settings-panel hidden">
-          <h2>Weekly schedules</h2>
+          <h2>Programaciones semanales</h2>
           <div class="card">
             <form id="scheduleForm">
               <label
-                >Plug<select
+                >Enchufe<select
                   name="device_id"
                   id="scheduleDevice"
                   required
                 ></select></label
-              ><label>Time<input name="at_time" type="time" required /></label
+              ><label>Hora<input name="at_time" type="time" required /></label
               ><label
-                >Action<select name="action">
-                  <option value="on">Turn on</option>
-                  <option value="off">Turn off</option>
+                >Acción<select name="action">
+                  <option value="on">Encender</option>
+                  <option value="off">Apagar</option>
                 </select></label
               >
               <fieldset class="wide">
-                <legend>Days</legend>
+                <legend>Días</legend>
                 <div class="days" id="scheduleDays"></div>
               </fieldset>
-              <button>Add schedule</button>
+              <button>Añadir programación</button>
             </form>
             <div id="schedules"></div>
           </div>
 
-          <h2>Automation history</h2>
+          <h2>Historial de automatizaciones</h2>
           <div class="card">
             <div id="automationHistory" class="muted">
-              No automation attempts recorded yet.
+              Aún no hay ejecuciones de automatización registradas.
             </div>
           </div>
         </div>
 
         <div id="panel-data" class="settings-panel hidden">
-          <h2>History &amp; retention</h2>
+          <h2>Historial y retención</h2>
           <div class="card">
             <form id="retentionForm">
               <label
-                >Raw sample retention (days)<input
+                >Conservar lecturas individuales (días)<input
                   name="raw_retention_days"
                   type="number"
                   min="1"
                   max="3650"
               /></label>
-              <button>Save retention</button>
+              <button>Guardar retención</button>
             </form>
             <p class="muted">
-              Raw samples are rolled into hourly totals before removal, so
-              long-term history and costs are kept.
+              Antes de eliminar las lecturas individuales, se consolidan en totales por hora para conservar el historial a largo plazo y los costos.
             </p>
             <div class="button-row">
               <button
@@ -1259,21 +1251,20 @@
                 Run retention roll-up now</button
               ><a href="/api/backup"
                 ><button class="secondary" type="button">
-                  Download SQLite backup
+                  Descargar copia de seguridad SQLite
                 </button></a
               >
             </div>
           </div>
 
-          <h2>Restore</h2>
+          <h2>Restaurar</h2>
           <div class="card danger-zone">
             <p class="muted" style="margin-top: 0">
-              Restoring replaces every setting, plug, schedule and reading in
-              this instance. Take a backup first.
+              La restauración reemplaza todos los ajustes, enchufes, programaciones y lecturas de esta instancia. Crea una copia de seguridad antes de continuar.
             </p>
             <div class="button-row">
               <label style="flex: 1 1 240px"
-                >Backup file<input id="restoreFile" type="file" accept=".db"
+                >Archivo de copia de seguridad<input id="restoreFile" type="file" accept=".db"
               /></label>
               <button class="danger" type="button" onclick="restoreBackup()">
                 Restore database
@@ -1281,14 +1272,12 @@
             </div>
           </div>
 
-          <h2>Access protection</h2>
+          <h2>Protección de acceso</h2>
           <div class="card">
             <p class="muted" style="margin: 0">
-              To require a browser password, set
-              <code>SOCKETEER_AUTH_PASSWORD</code> in the server's
-              <code>.env</code> and restart the container. Leave it unset for
-              trusted-LAN access. The <code>/api/health</code> endpoint stays
-              public so uptime monitors keep working.
+              Para solicitar una contraseña en el navegador, configura
+              <code>SOCKETEER_AUTH_PASSWORD</code> en el archivo del servidor
+              <code>.env</code> y reinicia el contenedor. Déjala sin configurar para permitir el acceso desde la LAN de confianza. El <code>/api/health</code> endpoint permanece público para que los monitores de disponibilidad sigan funcionando.
             </p>
           </div>
         </div>
@@ -1300,19 +1289,19 @@
     <div id="toasts" aria-live="polite" aria-atomic="false"></div>
 
     <dialog id="deviceDialog">
-      <h2>Edit plug</h2>
+      <h2>Editar enchufe</h2>
       <form id="deviceEditForm">
         <input name="id" type="hidden" />
-        <label>Name<input name="name" required /></label
-        ><label>LAN IP / relay host<input name="ip_address" required /></label
-        ><label>Tuya device ID<input name="tuya_device_id" required /></label
+        <label>Nombre<input name="name" required /></label
+        ><label>IP de LAN / host de retransmisión<input name="ip_address" required /></label
+        ><label>ID de dispositivo Tuya<input name="tuya_device_id" required /></label
         ><label
-          >Local key (leave blank to keep)<input
+          >Clave local (déjala vacía para conservarla)<input
             name="local_key"
             type="password"
             autocomplete="new-password" /></label
         ><label
-          >Protocol<select name="protocol_version">
+          >Protocolo<select name="protocol_version">
             <option>3.1</option>
             <option>3.2</option>
             <option>3.3</option>
@@ -1320,10 +1309,10 @@
             <option>3.5</option>
           </select></label
         ><label
-          >TCP port<input name="tuya_port" type="number" min="1" max="65535"
+          >Puerto TCP<input name="tuya_port" type="number" min="1" max="65535"
         /></label>
         <fieldset class="wide">
-          <legend>Metering channels</legend>
+          <legend>Canales de medición</legend>
           <div
             style="
               display: grid;
@@ -1331,28 +1320,28 @@
               grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
             "
           >
-            <label>Switch DPS<input name="switch_dps" /></label
-            ><label>Watts DPS<input name="watts_dps" /></label
-            ><label>Voltage DPS<input name="voltage_dps" /></label
-            ><label>Current DPS<input name="current_dps" /></label
-            ><label>Energy DPS<input name="energy_dps" /></label
+            <label>DPS del interruptor<input name="switch_dps" /></label
+            ><label>DPS de potencia<input name="watts_dps" /></label
+            ><label>DPS de tensión<input name="voltage_dps" /></label
+            ><label>DPS de corriente<input name="current_dps" /></label
+            ><label>DPS de energía<input name="energy_dps" /></label
             ><label
-              >Watts scale<input
+              >Escala de potencia<input
                 name="power_scale"
                 type="number"
                 step="any" /></label
             ><label
-              >Voltage scale<input
+              >Escala de tensión<input
                 name="voltage_scale"
                 type="number"
                 step="any" /></label
             ><label
-              >Current scale<input
+              >Escala de corriente<input
                 name="current_scale"
                 type="number"
                 step="any" /></label
             ><label
-              >Energy scale<input name="energy_scale" type="number" step="any"
+              >Escala de energía<input name="energy_scale" type="number" step="any"
             /></label>
           </div>
           <div class="button-row" style="margin-top: 10px">
@@ -1366,23 +1355,23 @@
           </div>
         </fieldset>
         <label
-          >Monthly budget (cents)<input
+          >Presupuesto mensual (céntimos)<input
             name="monthly_budget_cents"
             type="number"
             min="0"
             step="1"
-            placeholder="No budget" /></label
+            placeholder="Sin presupuesto" /></label
         ><label
-          >Watt limit for alerts<input
+          >Límite de potencia para alertas<input
             name="max_watts"
             type="number"
             min="0"
             step="1"
-            placeholder="No limit" /></label
+            placeholder="Sin límite" /></label
         ><label
-          >Enabled<select name="enabled">
-            <option value="true">Enabled</option>
-            <option value="false">Disabled</option>
+          >Estado<select name="enabled">
+            <option value="true">Activado</option>
+            <option value="false">Desactivado</option>
           </select></label
         >
         <div class="button-row wide">
@@ -1399,10 +1388,9 @@
     </dialog>
 
     <dialog id="dpsDialog">
-      <h2>Live DPS channels</h2>
+      <h2>Canales DPS en vivo</h2>
       <p class="muted" id="dpsIntro">
-        These are the raw values the plug is reporting right now. Match each
-        metering channel to the value that looks right, then apply the mapping.
+        Estos son los valores sin procesar que informa el enchufe en este momento. Asigna cada canal de medición al valor correspondiente y aplica la configuración.
       </p>
       <div class="table-scroll" id="dpsTable"></div>
       <div class="button-row" style="margin-top: 16px">
@@ -1414,11 +1402,11 @@
     </dialog>
 
     <dialog id="confirmDialog">
-      <h2 id="confirmTitle">Are you sure?</h2>
+      <h2 id="confirmTitle">¿Estás seguro?</h2>
       <p id="confirmBody" class="muted"></p>
       <form method="dialog">
         <label class="wide" id="confirmPhraseLabel"
-          >Type <b><span id="confirmPhrase"></span></b> to continue<input
+          >Escribe <b><span id="confirmPhrase"></span></b> para continuar<input
             id="confirmInput"
             autocomplete="off"
         /></label>
@@ -1620,7 +1608,7 @@
         const box = $("#devices");
         if (!devices.length) {
           box.innerHTML =
-            '<p class="muted">No plugs added yet. Add one under <b>Settings &amp; devices</b>.</p>';
+            '<p class="muted">No plugs added yet. Add one under <b>Ajustes y dispositivos</b>.</p>';
           return;
         }
         box.innerHTML = devices
@@ -1709,7 +1697,7 @@
       function syncDeviceSelects() {
         fillSelect(
           $("#trendDevice"),
-          '<option value="">All plugs</option>' +
+          '<option value="">Todos los enchufes</option>' +
             devices
               .map((d) => `<option value="${d.id}">${esc(d.name)}</option>`)
               .join(""),
@@ -1912,7 +1900,7 @@
           empty.classList.remove("hidden");
           empty.innerHTML = !trendRows.length
             ? "<div><b>Aún no hay registros en este período</b>Los datos aparecerán cuando el enchufe complete una consulta correctamente.</div>"
-            : `<div><b>Todos los valores de este período son cero</b>${trendMetric === "kwh" ? "No se registró consumo de energía." : trendMetric === "voltage" ? "No se registraron lecturas de tensión." : "No se registró consumo de potencia."} ${trendMetric === "voltage" ? "" : "If a load really is connected, the plug's metering channels are probably mapped to the wrong DPS — use <b>Inspect live channels</b> on the plug to check."}</div>`;
+            : `<div><b>Todos los valores de este período son cero</b>${trendMetric === "kwh" ? "No se registró consumo de energía." : trendMetric === "voltage" ? "No se registraron lecturas de tensión." : "No se registró consumo de potencia."} ${trendMetric === "voltage" ? "" : "If a load really is connected, the plug's metering channels are probably mapped to the wrong DPS — use <b>Inspeccionar canales en vivo</b> on the plug to check."}</div>`;
           $("#trendStatus").textContent =
             `${bucketName()} · esperando una lectura distinta de cero`;
           return;
@@ -2110,16 +2098,15 @@
         }
         const start = new Date(bucket);
         const end = new Date(start.getTime() + 15 * 60 * 1000);
-        const low = Number($("#voltageThresholdLow").value);
-        const high = Number($("#voltageThresholdHigh").value);
-        if (!Number.isFinite(low) || !Number.isFinite(high) || low < 0 || high < 0 || low > 600 || high > 600)
-          return toast("Los umbrales deben estar entre 0 y 600 V.", "warn");
+        const threshold = Number($("#voltageThreshold").value);
+        if (!Number.isFinite(threshold) || threshold < 0 || threshold > 600)
+          return toast("El umbral debe estar entre 0 y 600 V.", "warn");
         const params = new URLSearchParams({
           start: start.toISOString(),
           end: end.toISOString(),
           device_id: selectedDevice,
-          threshold_low: String(low),
-          threshold_high: String(high),
+          threshold_low: String(threshold),
+          threshold_high: String(threshold),
         });
         $("#voltageDetail").classList.remove("hidden");
         $("#voltageDetailTitle").textContent = "Cargando detalle de tensión…";
@@ -2169,9 +2156,10 @@
         $("#voltageDetailSummary").textContent = data.count
           ? data.count + " lecturas · promedio " + average + " · mínimo " + minimum + " · máximo " + maximum
           : "No se encontraron lecturas de tensión en este intervalo.";
-        $("#voltageDetailStats").innerHTML = data.thresholds.map((item) =>
-          `<div class="card" style="margin:8px 0"><b>Por debajo de ${Number(item.threshold_v).toFixed(1)} V</b><div>${Math.floor(item.estimated_seconds_below / 60)} min ${Math.round(item.estimated_seconds_below % 60)} s estimados · período continuo más largo: ${Math.floor(item.longest_estimated_seconds_below / 60)} min ${Math.round(item.longest_estimated_seconds_below % 60)} s · ${item.samples_below} lecturas</div><span class="muted">Estimación basada en lecturas consecutivas separadas por no más de 20 segundos; se excluyen los intervalos con interrupciones mayores.</span></div>`
-        ).join("");
+        const thresholdStats = data.thresholds.find((item) => item.samples_below > 0);
+        $("#voltageDetailStats").innerHTML = thresholdStats
+          ? `<div class="card" style="margin:8px 0"><b>Por debajo de ${Number(thresholdStats.threshold_v).toFixed(1)} V</b><div>${Math.floor(thresholdStats.estimated_seconds_below / 60)} min ${Math.round(thresholdStats.estimated_seconds_below % 60)} s estimados · período continuo más largo: ${Math.floor(thresholdStats.longest_estimated_seconds_below / 60)} min ${Math.round(thresholdStats.longest_estimated_seconds_below % 60)} s · ${thresholdStats.samples_below} lecturas</div><span class="muted">Estimación basada en lecturas consecutivas separadas por no más de 20 segundos; se excluyen los intervalos con interrupciones mayores.</span></div>`
+          : '<p class="muted">No se registraron lecturas por debajo de este umbral.</p>';
         $("#voltageDetailTable").innerHTML = data.samples.length
           ? "<table><tr><th>Fecha y hora</th><th>Tensión (V)</th></tr>" + data.samples.map((item) =>
               `<tr><td>${esc(new Date(item.timestamp).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",second:"2-digit"}))}</td><td>${Number(item.voltage).toFixed(2)}</td></tr>`
@@ -2288,7 +2276,7 @@
       async function loadTimers() {
         const rows = await api("timers");
         $("#timers").innerHTML = rows.length
-          ? '<div class="table-scroll"><table><tr><th>Plug</th><th>When</th><th>Action</th><th></th></tr>' +
+          ? '<div class="table-scroll"><table><tr><th>Enchufe</th><th>Fecha y hora</th><th>Acción</th><th></th></tr>' +
             rows
               .map(
                 (t) =>
@@ -2325,7 +2313,7 @@
       async function loadSchedules() {
         const rows = await api("schedules");
         $("#schedules").innerHTML = rows.length
-          ? '<div class="table-scroll"><table><tr><th>Plug</th><th>Days</th><th>Time</th><th>Action</th><th></th></tr>' +
+          ? '<div class="table-scroll"><table><tr><th>Enchufe</th><th>Días</th><th>Hora</th><th>Acción</th><th></th></tr>' +
             rows
               .map(
                 (s) =>
@@ -2399,7 +2387,7 @@
       function touRowHtml(period = {}) {
         const selected = (period.days ?? [0, 1, 2, 3, 4]).map(Number);
         return `<div class="tou-row card" style="display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));align-items:end;margin-bottom:12px">
-          <label>Name<input class="tou-name" value="${esc(period.name ?? "Peak")}" maxlength="60"></label>
+          <label>Nombre<input class="tou-name" value="${esc(period.name ?? "Peak")}" maxlength="60"></label>
           <label>From<input class="tou-start" type="time" value="${esc(period.start ?? "07:00")}"></label>
           <label>To<input class="tou-end" type="time" value="${esc(period.end ?? "23:00")}"></label>
           <label>Rate (c/kWh)<input class="tou-rate" type="number" step="0.01" min="0" value="${esc(period.rate_cents ?? 30)}"></label>
@@ -2937,7 +2925,7 @@
       async function loadAutomationHistory() {
         const rows = await api("automation-executions?limit=50");
         $("#automationHistory").innerHTML = rows.length
-          ? '<div class="table-scroll"><table><tr><th>When</th><th>Type</th><th>Plug</th><th>Action</th><th>Result</th></tr>' +
+          ? '<div class="table-scroll"><table><tr><th>Fecha y hora</th><th>Tipo</th><th>Enchufe</th><th>Acción</th><th>Resultado</th></tr>' +
             rows
               .map(
                 (x) =>
@@ -2945,7 +2933,7 @@
               )
               .join("") +
             "</table></div>"
-          : "No automation attempts recorded yet.";
+          : "Aún no hay ejecuciones de automatización registradas.";
       }
 
       /* ---------------- boot ---------------- */
