@@ -287,7 +287,6 @@ def test_voltage_detail_rejects_windows_longer_than_one_hour(client):
 
 
 
-
 def test_supply_voltage_ntfy_alerts_once_and_notifies_recovery(client, monkeypatch):
     device_id = make_device(client, name="Voltage monitor")
     device = db.rows("SELECT * FROM devices WHERE id=?", (device_id,))[0]
