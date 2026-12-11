@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101b2b">
+<meta name="description" content="Registro público de tensión eléctrica y episodios de variación del suministro.">
+<title>Monitor de tensión eléctrica</title>
+<style>
+:root{color-scheme:dark;--bg:#101b2b;--panel:#17263a;--panel2:#1d3048;--line:#30445d;--ink:#eef4fb;--muted:#a8b8ca;--green:#35d39a;--yellow:#f5c451;--red:#ff6b68;--blue:#82baff}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#14243a,var(--bg) 55%);color:var(--ink);font:15px/1.5 system-ui,-apple-system,sans-serif}main{max-width:1120px;margin:auto;padding:24px 18px 56px}header{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap;margin-bottom:18px}h1{font-size:clamp(22px,4vw,30px);margin:0;letter-spacing:-.02em}h2{font-size:18px;margin:0 0 12px}h3{font-size:15px;margin:0 0 8px}.muted{color:var(--muted);font-size:13px}.card{background:#17263aee;border:1px solid var(--line);border-radius:15px;padding:16px;margin:12px 0;box-shadow:0 14px 35px #0003}.live{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}.live-number{font-size:clamp(34px,6vw,48px);font-weight:750;letter-spacing:-.04em;font-variant-numeric:tabular-nums;line-height:1.15}.live-number small{font-size:.42em;color:var(--muted);letter-spacing:0}.state{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:999px;padding:5px 10px;font-size:12px;font-weight:700}.state.ok{color:var(--green);border-color:#35d39a66}.state.warning{color:var(--yellow);border-color:#f5c45166}.state.critical{color:var(--red);border-color:#ff6b6866}.state.stale{color:var(--muted)}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-top:14px}.stat{background:var(--panel2);padding:11px 12px;border-radius:10px}.stat b{display:block;font-size:19px;font-variant-numeric:tabular-nums}.stat span{font-size:12px;color:var(--muted)}.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}.toolbar button,button{border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--ink);padding:9px 12px;font:inherit;font-weight:650;cursor:pointer;min-height:40px}.toolbar button.active{background:#28547b;border-color:#5597d2}.toolbar button.red{border-color:#ff6b6899;color:#ffaaa7}.toolbar button.yellow{border-color:#f5c45199;color:#ffdc82}.toolbar button.blue{border-color:#82baff99;color:#acd2ff}button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}input{min-height:40px;width:120px;background:#101b2b;border:1px solid var(--line);border-radius:8px;color:var(--ink);padding:8px 10px;font:inherit}input:invalid{border-color:var(--red)}.chart-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.chart-wrap{position:relative;width:100%;height:300px;margin-top:8px}canvas{display:block;width:100%;height:100%;touch-action:none}.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted)}.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}.table-wrap{overflow:auto;max-height:440px;border:1px solid var(--line);border-radius:10px}table{width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line)}th{position:sticky;top:0;background:#20344d;color:#dce8f5;z-index:1}tr:last-child td{border-bottom:0}.num{font-variant-numeric:tabular-nums}.redtext{color:var(--red);font-weight:700}.yellowtext{color:var(--yellow);font-weight:700}.greentext{color:var(--green);font-weight:700}.notice{border-left:3px solid var(--yellow);padding:9px 12px;background:#f5c45110;border-radius:4px;color:var(--muted);font-size:12px}.empty{padding:18px;text-align:center;color:var(--muted)}.custom{display:flex;align-items:end;gap:8px;flex-wrap:wrap}.custom label{font-size:12px;color:var(--muted);display:grid;gap:4px}.footer{margin-top:20px;color:var(--muted);font-size:12px;text-align:center}@media(max-width:600px){main{padding:17px 12px 40px}.card{padding:13px}.chart-wrap{height:250px}.live{align-items:flex-start}}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div><h1>Monitor de tensión eléctrica</h1><div class="muted">Registro de mediciones · Perú</div></div>
+ <div class="state stale" id="connection">Consultando medidor…</div>
+</header>
+<section class="card">
+ <div class="live">
+  <div><div class="muted">Tensión actual registrada</div><div class="live-number" id="liveVoltage">— <small>V</small></div><div class="muted" id="liveTime">Esperando lectura</div></div>
+  <div><span class="state stale" id="voltageState">Sin datos</span><div class="muted" style="margin-top:8px">Referencia: 220 V nominales</div></div>
+ </div>
+ <div class="stats">
+  <div class="stat"><b id="statMin">—</b><span>Mínimo del período visible</span></div>
+  <div class="stat"><b id="statAvg">—</b><span>Promedio del período visible</span></div>
+  <div class="stat"><b id="statSamples">—</b><span>Muestras registradas</span></div>
+  <div class="stat"><b id="statSince">—</b><span>Inicio del registro</span></div>
+ </div>
+ <p class="muted" style="margin-bottom:0">Verde: 215 V o más · Amarillo: 209 a menos de 215 V · Rojo: menos de 209 V. El amarillo señala tensión baja o próxima al límite de referencia.</p>
+</section>
+
+<section class="card">
+ <div class="chart-head"><h2>Historial de tensión</h2><div class="toolbar" style="margin:0">
+  <button data-range="24" class="active">24 h</button><button data-range="168">7 días</button><button data-range="720">30 días</button>
+ </div></div>
+ <div class="legend"><span><i style="background:var(--green)"></i>≥ 215 V</span><span><i style="background:var(--yellow)"></i>209–214.9 V</span><span><i style="background:var(--red)"></i>&lt; 209 V</span><span>Promedio por minuto; usa rueda, gesto de pellizco o arrastre para explorar.</span></div>
+ <div class="chart-wrap"><canvas id="chart" aria-label="Gráfico histórico de tensión"></canvas></div>
+ <div class="toolbar"><button id="zoomOut">− Alejar</button><button id="zoomIn">+ Acercar</button><button id="resetZoom">Restablecer vista</button><span class="muted" id="chartStatus"></span></div>
+</section>
+
+<section class="card">
+ <h2>Explorar episodios de tensión</h2>
+ <p class="muted">Cada episodio agrupa muestras consecutivas. La duración se estima entre el inicio y la primera lectura de recuperación; los huecos de muestreo superiores a 20 segundos no se contabilizan como continuidad.</p>
+ <div class="toolbar" id="filters">
+  <button class="red active" data-kind="below209">🔴 Por debajo de 209 V</button>
+  <button class="yellow" data-kind="near">🟡 Cerca del límite (209–212 V)</button>
+  <button class="blue" data-kind="abrupt">⚡ Caídas bruscas</button>
+ </div>
+ <div class="custom">
+  <label>Umbral personalizado (V)
+   <input id="customThreshold" type="text" inputmode="decimal" autocomplete="off" maxlength="6" pattern="^[0-9]{1,3}(\.[0-9]{1,2})?$" placeholder="Ej. 209.9" aria-label="Umbral personalizado en voltios">
+  </label>
+  <button id="applyCustom">Consultar por debajo de este valor</button>
+  <span class="muted" id="eventStatus" aria-live="polite"></span>
+ </div>
+ <div class="table-wrap" style="margin-top:13px"><table><thead><tr><th>Inicio</th><th>Recuperación / fin</th><th>Duración</th><th>Mínimo</th><th>Promedio</th><th>Muestras</th></tr></thead><tbody id="episodes"><tr><td colspan="6" class="empty">Cargando episodios…</td></tr></tbody></table></div>
+</section>
+
+<section class="card">
+ <h2>Evaluación por intervalos de 15 minutos</h2>
+ <p class="muted">Promedios calculados a partir de las muestras del medidor, agrupadas en intervalos de 15 minutos. Los intervalos con promedio inferior a 209 V se resaltan en rojo; los cercanos al límite, en amarillo.</p>
+ <div class="table-wrap"><table><thead><tr><th>Inicio del intervalo</th><th>Promedio</th><th>Mínimo</th><th>Máximo</th><th>Muestras</th><th>Resultado</th></tr></thead><tbody id="intervals"><tr><td colspan="6" class="empty">Cargando intervalos…</td></tr></tbody></table></div>
+</section>
+
+<p class="notice">Nota metodológica: este sitio publica registros de un enchufe medidor de uso doméstico, con muestreo aproximado cada 10 segundos. Los valores, promedios y duraciones son evidencia referencial y no constituyen una medición oficial certificada ni determinan por sí solos el cumplimiento de la NTCSE. La evaluación normativa considera mediciones RMS en el punto de entrega, promediadas en intervalos de 15 minutos y equipos aprobados.</p>
+<div class="footer">Consulta pública de solo lectura · Última actualización automática cada 10 segundos</div>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const state={hours:24,kind:"below209",threshold:null,points:[],start:null,end:null,viewHours:24,center:null,pointers:new Map(),pinch:null};
+const fmtTime=v=>v?new Date(v).toLocaleString("es-PE",{dateStyle:"short",timeStyle:"medium"}):"—";
+const fmtShort=v=>v?new Date(v).toLocaleString("es-PE",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"—";
+const safe=n=>Number.isFinite(Number(n))?Number(n).toFixed(1)+" V":"—";
+async function get(path){const r=await fetch(path,{cache:"no-store",headers:{Accept:"application/json"}});if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}
+function statusClass(s){return s==="ok"?"ok":s==="warning"?"warning":s==="critical"?"critical":"stale"}
+async function refreshStatus(){try{const d=await get("/api/public/status");$("#liveVoltage").innerHTML=safe(d.voltage_v).replace(" V","")+" <small>V</small>";$("#liveVoltage").style.color=d.state==="critical"?"var(--red)":d.state==="warning"?"var(--yellow)":d.state==="ok"?"var(--green)":"var(--muted)";$("#liveTime").textContent="Última muestra: "+fmtTime(d.captured_at)+" · hace "+d.age_seconds+" s";const badge=$("#voltageState");badge.className="state "+statusClass(d.state);badge.textContent=d.state==="critical"?"CRÍTICA · < 209 V":d.state==="warning"?"BAJA · cerca del límite":d.state==="ok"?"DENTRO DEL RANGO":"LECTURA DESACTUALIZADA";$("#connection").className="state "+(d.age_seconds<=35?"ok":"stale");$("#connection").textContent=d.age_seconds<=35?"Medidor en línea":"Sin actualización reciente";$("#statSince").textContent=fmtShort(d.first_reading_at);$("#statSamples").textContent=Number(d.samples_total).toLocaleString("es-PE")}catch(e){$("#connection").className="state critical";$("#connection").textContent="No se pudo consultar el medidor";$("#liveTime").textContent=e.message}}
+async function refreshHistory(){try{const d=await get("/api/public/history?hours="+state.hours);state.points=d.points||[];const vals=state.points.map(x=>x.average_v);$("#statMin").textContent=vals.length?safe(Math.min(...vals)):"—";$("#statAvg").textContent=vals.length?safe(vals.reduce((a,b)=>a+b,0)/vals.length):"—";state.viewHours=state.hours;state.center=Date.now();drawChart()}catch(e){$("#chartStatus").textContent="Error al cargar historial: "+e.message}}
+async function refreshEpisodes(kind=state.kind,threshold=state.threshold){state.kind=kind;state.threshold=threshold;const q=new URLSearchParams({kind,hours:"2160"});if(threshold!==null)q.set("threshold",String(threshold));$("#eventStatus").textContent="Consultando…";$("#episodes").innerHTML='<tr><td colspan="6" class="empty">Consultando registros…</td></tr>';try{const d=await get("/api/public/episodes?"+q);$("#eventStatus").textContent=d.count+" episodios encontrados";if(!d.episodes.length){$("#episodes").innerHTML='<tr><td colspan="6" class="empty">No se encontraron episodios en el período conservado.</td></tr>';return}$("#episodes").innerHTML=d.episodes.map(x=>'<tr><td>'+fmtTime(x.start)+'</td><td>'+fmtTime(x.end)+(x.recovered?'':' · sin recuperación confirmada')+'</td><td class="num">'+x.duration_label+'</td><td class="num redtext">'+safe(x.minimum_v)+'</td><td class="num">'+safe(x.average_v)+'</td><td class="num">'+x.samples+'</td></tr>').join("")}catch(e){$("#eventStatus").textContent="No se pudieron cargar episodios";$("#episodes").innerHTML='<tr><td colspan="6" class="empty">'+e.message+'</td></tr>'}}
+async function refreshIntervals(){try{const d=await get("/api/public/intervals?hours=2160");$("#intervals").innerHTML=d.intervals.length?d.intervals.map(x=>'<tr><td>'+fmtTime(x.start)+'</td><td class="num '+(x.below_limit?'redtext':x.near_limit?'yellowtext':'')+'">'+safe(x.average_v)+'</td><td class="num">'+safe(x.minimum_v)+'</td><td class="num">'+safe(x.maximum_v)+'</td><td class="num">'+x.samples+(x.sample_complete?'':' · parcial')+'</td><td class="'+(x.below_limit?'redtext':x.near_limit?'yellowtext':'greentext')+'">'+(x.below_limit?'Promedio < 209 V':x.near_limit?'Cercano al límite':'Sin alerta por promedio')+'</td></tr>').join(""):'<tr><td colspan="6" class="empty">No hay intervalos registrados.</td></tr>'}catch(e){$("#intervals").innerHTML='<tr><td colspan="6" class="empty">'+e.message+'</td></tr>'}}
+function css(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim()}
+function drawChart(){const c=$("#chart"),ctx=c.getContext("2d"),dpr=Math.min(2,devicePixelRatio||1),w=c.clientWidth,h=c.clientHeight;c.width=Math.max(1,w*dpr);c.height=Math.max(1,h*dpr);ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);const pad={l:48,r:12,t:14,b:36},pw=w-pad.l-pad.r,ph=h-pad.t-pad.b;const pts=state.points;if(!pts.length){ctx.fillStyle=css("--muted");ctx.fillText("No hay lecturas en este período",pad.l,40);return}const end=state.center||Date.now(),start=end-state.viewHours*3600000;const visible=pts.filter(p=>{const t=Date.parse(p.timestamp);return t>=start&&t<=end});const all=pts.map(p=>p.minimum_v);let lo=Math.min(205,...all),hi=Math.max(225,...all);if(hi-lo<5){lo-=2;hi+=2}const x=t=>pad.l+(t-start)/(end-start)*pw,y=v=>pad.t+(hi-v)/(hi-lo)*ph;ctx.font="11px system-ui";ctx.textAlign="right";ctx.textBaseline="middle";ctx.fillStyle=css("--muted");ctx.strokeStyle=css("--line");for(let i=0;i<=4;i++){const val=lo+(hi-lo)*i/4,yy=y(val);ctx.beginPath();ctx.moveTo(pad.l,yy);ctx.lineTo(w-pad.r,yy);ctx.stroke();ctx.fillText(val.toFixed(0)+" V",pad.l-7,yy)}for(let i=0;i<=4;i++){const t=start+(end-start)*i/4,xx=x(t);ctx.textAlign="center";ctx.fillText(new Date(t).toLocaleString("es-PE",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}),xx,h-13)}ctx.save();ctx.beginPath();ctx.rect(pad.l,pad.t,pw,ph);ctx.clip();for(let i=1;i<visible.length;i++){const a=visible[i-1],b=visible[i],v=(a.average_v+b.average_v)/2;ctx.strokeStyle=v<209?css("--red"):v<215?css("--yellow"):css("--green");ctx.lineWidth=1.8;ctx.beginPath();ctx.moveTo(x(Date.parse(a.timestamp)),y(a.average_v));ctx.lineTo(x(Date.parse(b.timestamp)),y(b.average_v));ctx.stroke()}ctx.restore();$("#chartStatus").textContent=visible.length+" puntos · "+state.viewHours+" h · rueda/pellizco para zoom"}
+function zoom(factor,anchor=state.center||Date.now()){const old=state.viewHours,next=Math.max(1,Math.min(720,old*factor));const ratio=(anchor-(state.center-old*3600000))/(old*3600000);state.viewHours=next;state.center=anchor-ratio*next*3600000;drawChart()}
+$("#chart").addEventListener("wheel",e=>{e.preventDefault();const r=e.currentTarget.getBoundingClientRect(),ratio=(e.clientX-r.left)/r.width,anchor=(state.center||Date.now())-state.viewHours*3600000+ratio*state.viewHours*3600000;zoom(e.deltaY<0?.75:1.33,anchor)},{passive:false});
+const chart=$("#chart");chart.addEventListener("pointerdown",e=>{chart.setPointerCapture(e.pointerId);state.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(state.pointers.size===2){const a=[...state.pointers.values()];state.pinch={distance:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),hours:state.viewHours}}else state.drag={x:e.clientX,center:state.center||Date.now()}});chart.addEventListener("pointermove",e=>{if(!state.pointers.has(e.pointerId))return;state.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(state.pointers.size===2&&state.pinch){const a=[...state.pointers.values()],dist=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);state.viewHours=Math.max(1,Math.min(720,state.pinch.hours*state.pinch.distance/Math.max(1,dist)));drawChart()}else if(state.drag){const dx=e.clientX-state.drag.x;state.center=state.drag.center-dx/chart.clientWidth*state.viewHours*3600000;drawChart()}});function endPointer(e){state.pointers.delete(e.pointerId);if(state.pointers.size<2)state.pinch=null;if(!state.pointers.size)state.drag=null}chart.addEventListener("pointerup",endPointer);chart.addEventListener("pointercancel",endPointer);
+$("#zoomIn").onclick=()=>zoom(.7);$("#zoomOut").onclick=()=>zoom(1.4);$("#resetZoom").onclick=()=>{state.viewHours=state.hours;state.center=Date.now();drawChart()};
+document.querySelectorAll("[data-range]").forEach(b=>b.onclick=()=>{document.querySelectorAll("[data-range]").forEach(x=>x.classList.toggle("active",x===b));state.hours=+b.dataset.range;state.center=Date.now();refreshHistory()});
+document.querySelectorAll("[data-kind]").forEach(b=>b.onclick=()=>{document.querySelectorAll("[data-kind]").forEach(x=>x.classList.toggle("active",x===b));refreshEpisodes(b.dataset.kind,null)});
+$("#applyCustom").onclick=()=>{const raw=$("#customThreshold").value.trim();if(!/^[0-9]{1,3}(\.[0-9]{1,2})?$/.test(raw)){ $("#customThreshold").setCustomValidity("Usa un número como 209 o 209.9");$("#customThreshold").reportValidity();return}const value=Number(raw);if(!Number.isFinite(value)||value<1||value>600){$("#customThreshold").setCustomValidity("El valor debe estar entre 1 y 600 V");$("#customThreshold").reportValidity();return}$("#customThreshold").setCustomValidity("");document.querySelectorAll("[data-kind]").forEach(x=>x.classList.remove("active"));refreshEpisodes("custom",value)};
+$("#customThreshold").addEventListener("input",()=>$("#customThreshold").setCustomValidity(""));
+async function init(){await Promise.all([refreshStatus(),refreshHistory(),refreshEpisodes(),refreshIntervals()]);setInterval(refreshStatus,10000)}
+init();setInterval(refreshIntervals,60000);
+</script>
+</body>
+</html>
