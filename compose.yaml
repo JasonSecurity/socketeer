@@ -22,6 +22,9 @@ services:
       SOCKETEER_DB: ${SOCKETEER_DB:-}
       # Optional browser password: set SOCKETEER_AUTH_PASSWORD in .env.
       SOCKETEER_AUTH_PASSWORD: ${SOCKETEER_AUTH_PASSWORD:-${GRIDCONNECT_AUTH_PASSWORD:-}}
+      SOCKETEER_PROJECT_NAME: ${SOCKETEER_PROJECT_NAME:-Monitor de tensión}
+      # Exact public hostname; requests to every private route are denied on this host.
+      SOCKETEER_PUBLIC_HOST: ${SOCKETEER_PUBLIC_HOST:-}
       # Optional ntfy supply-voltage notifications.
       NTFY_SERVER_URL: ${NTFY_SERVER_URL:-}
       NTFY_TOKEN: ${NTFY_TOKEN:-}

@@ -667,7 +667,7 @@ async def check_supply_voltage_alert(
             )
         await asyncio.to_thread(
             publish_ntfy,
-            f"Socketeer · {kind} de tensión",
+            f"Monitor de tensión · {kind} de tensión",
             message,
             5 if immediate_drop else 4,
             "rotating_light,warning,voltage" if immediate_drop else "warning,voltage",
@@ -704,7 +704,7 @@ async def check_supply_voltage_alert(
         )
         await asyncio.to_thread(
             publish_ntfy,
-            "Socketeer · Caída de tensión agravada",
+            "Monitor de tensión · Caída de tensión agravada",
             message,
             5,
             "rotating_light,warning,voltage",
@@ -755,7 +755,7 @@ async def check_supply_voltage_alert(
         )
         await asyncio.to_thread(
             publish_ntfy,
-            "Socketeer · Tensión recuperada",
+            "Monitor de tensión · Tensión recuperada",
             message,
             3,
             "white_check_mark,voltage",

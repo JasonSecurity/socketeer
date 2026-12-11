@@ -170,7 +170,7 @@ def test_static_assets_the_pwa_needs_are_served(client):
 
 def test_about_uses_project_defaults(client):
     body = client.get("/api/about").json()
-    assert body["name"] == "Socketeer"
+    assert body["name"] == "Monitor de tensión"
     assert body["version"]
     assert body["project_url"] == "https://github.com/FlashZ/socketeer"
     assert body["license_url"].endswith("/blob/main/LICENSE")
@@ -343,3 +343,100 @@ def test_adaptive_supply_voltage_alerts_escalation_and_recovery(client, monkeypa
         "SELECT id FROM alerts WHERE kind='supply_voltage' AND resolved_at IS NULL"
     ) is None
 
+
+
+
+def test_public_voltage_dashboard_exposes_read_only_evidence(client, monkeypatch):
+    monkeypatch.setenv("SOCKETEER_TIMEZONE", "America/Lima")
+    device_id = make_device(client, name="Monitor voltaje")
+    now = datetime.now(UTC).replace(microsecond=0)
+    samples = [
+        (now - timedelta(seconds=30), 208.5),
+        (now - timedelta(seconds=20), 208.0),
+        (now - timedelta(seconds=10), 214.5),
+        (now, 220.0),
+    ]
+    with db.connection() as con:
+        for stamp, voltage in samples:
+            con.execute(
+                """INSERT INTO readings(device_id,captured_at,voltage,energy_delta_kwh)
+                   VALUES(?,?,?,0)""",
+                (device_id, stamp.isoformat(), voltage),
+            )
+
+    assert client.get("/public/").status_code == 200
+    status = client.get("/api/public/status")
+    assert status.status_code == 200
+    assert status.json()["voltage_v"] == 220.0
+    assert status.json()["state"] == "ok"
+
+    history = client.get("/api/public/history?hours=1")
+    assert history.status_code == 200
+    assert history.json()["points"]
+
+    episodes = client.get("/api/public/episodes?kind=below209&hours=1")
+    assert episodes.status_code == 200
+    assert episodes.json()["count"] == 1
+    episode = episodes.json()["episodes"][0]
+    assert episode["minimum_v"] == 208.0
+    assert episode["recovered"] is True
+    assert episode["duration_seconds"] == 20
+
+    intervals = client.get("/api/public/intervals?hours=1")
+    assert intervals.status_code == 200
+    assert intervals.json()["count"] >= 1
+
+    # The public API is read-only: no device configuration endpoints are mounted.
+    assert client.post("/api/public/devices", json={}).status_code == 404
+
+
+def test_public_hostname_cannot_reach_private_dashboard_or_api(client, monkeypatch):
+    monkeypatch.setenv("SOCKETEER_PUBLIC_HOST", "evidence.example.pe")
+    headers = {"host": "evidence.example.pe"}
+    assert client.get("/public/", headers=headers).status_code == 200
+    assert client.get("/api/public/status", headers=headers).status_code == 503
+    assert client.get("/api/devices", headers=headers).status_code == 404
+    assert client.get("/", headers=headers).status_code == 404
+    assert client.get("/docs", headers=headers).status_code == 404
+
+
+def test_public_custom_threshold_requires_a_finite_numeric_value(client):
+    assert client.get("/api/public/episodes?kind=custom").status_code == 422
+    assert client.get("/api/public/episodes?kind=custom&threshold=NaN").status_code == 422
+    assert client.get("/api/public/episodes?kind=custom&threshold=abc").status_code == 422
+
+
+def test_public_abrupt_view_lists_notified_drop_and_recovery_duration(client):
+    device_id = make_device(client, name="Voltage monitor")
+    now = datetime.now(UTC).replace(microsecond=0)
+    started = now - timedelta(seconds=80)
+    resolved = started + timedelta(seconds=20)
+    with db.connection() as con:
+        for offset in range(-140, 0, 10):
+            con.execute(
+                """INSERT INTO readings(device_id,captured_at,voltage,energy_delta_kwh)
+                   VALUES(?,?,219.6,0)""",
+                (device_id, (started + timedelta(seconds=offset)).isoformat()),
+            )
+        for offset, voltage in ((0, 211.5), (10, 211.5), (20, 214.7)):
+            con.execute(
+                """INSERT INTO readings(device_id,captured_at,voltage,energy_delta_kwh)
+                   VALUES(?,?,?,0)""",
+                (device_id, (started + timedelta(seconds=offset)).isoformat(), voltage),
+            )
+        con.execute(
+            """INSERT INTO alerts(device_id,kind,message,created_at,resolved_at)
+               VALUES(NULL,'supply_voltage','Supply voltage event',?,?)""",
+            (started.isoformat(), resolved.isoformat()),
+        )
+
+    response = client.get("/api/public/episodes?kind=abrupt&hours=1")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["count"] == 1
+    event = body["episodes"][0]
+    assert event["minimum_v"] == 211.5
+    assert event["maximum_drop_v"] == 8.1
+    assert event["classification"] == "Caída crítica"
+    assert event["recovered"] is True
+    assert event["duration_seconds"] == 20
