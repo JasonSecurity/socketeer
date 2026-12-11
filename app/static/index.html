@@ -13,7 +13,7 @@
     />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-    <title>Socketeer</title>
+    <title>Monitor de tensión eléctrica</title>
     <style>
       :root {
         --ink: #edf4f5;
@@ -695,7 +695,7 @@
     <main>
       <header>
         <div>
-          <h1>Socketeer</h1>
+          <h1>Monitor de tensión eléctrica</h1>
           <p class="sub">
             Control local, historial de consumo y costos según la tarifa de tus enchufes inteligentes.
           </p>
@@ -2424,11 +2424,11 @@
         try {
           about = await api("about");
         } catch {
-          footer.innerHTML = '<span class="muted">Socketeer</span>';
+          footer.innerHTML = '<span class="muted">Monitor de tensión</span>';
           return;
         }
         const parts = [
-          `<span>${esc(about.name || "Socketeer")}${about.version ? ` v${esc(about.version)}` : ""}</span>`,
+          `<span>${esc(about.name || "Monitor de tensión")}${about.version ? ` v${esc(about.version)}` : ""}</span>`,
         ];
         const links = [
           [about.project_url, "Código fuente e incidencias"],
