@@ -241,6 +241,11 @@ def public_episodes(
                 prior.append(float(old["voltage"]))
             if len(prior) < 6:
                 continue
+            oldest_prior = datetime.fromisoformat(
+                rows[max(0, index - 18)]["captured_at"].replace("Z", "+00:00")
+            )
+            if current - oldest_prior < timedelta(seconds=60):
+                continue
             baseline = statistics.median(prior)
             drop = baseline - float(row["voltage"])
             limit = max(4.0, baseline * 0.02)
