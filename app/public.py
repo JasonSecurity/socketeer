@@ -227,66 +227,73 @@ def public_episodes(
     elif kind == "custom":
         episodes = _episodes(rows, lambda value: value < threshold, "custom")
     else:
-        # Reconstruct the same adaptive-drop criterion used by the alert engine.
-        # This is a historical analytical view, not a second notification engine.
+        # Use the alert episode ledger, not a fresh heuristic scan. This lists
+        # the actual voltage episodes that generated notifications.
+        alerts = db.rows(
+            """SELECT created_at, resolved_at FROM alerts
+               WHERE kind='supply_voltage' AND device_id IS NULL AND created_at>=?
+               ORDER BY created_at DESC LIMIT 500""",
+            (since,),
+        )
         episodes = []
-        values = []
-        for index, row in enumerate(rows):
-            current = datetime.fromisoformat(row["captured_at"].replace("Z", "+00:00"))
-            prior = []
-            for old in reversed(rows[max(0, index - 18):index]):
-                old_time = datetime.fromisoformat(old["captured_at"].replace("Z", "+00:00"))
-                if current - old_time > timedelta(minutes=3):
-                    break
-                prior.append(float(old["voltage"]))
-            if len(prior) < 6:
-                continue
-            oldest_prior = datetime.fromisoformat(
-                rows[max(0, index - 18)]["captured_at"].replace("Z", "+00:00")
+        for alert in alerts:
+            started = alert["created_at"]
+            resolved = alert["resolved_at"]
+            first = db.row(
+                """SELECT captured_at, voltage FROM readings
+                   WHERE device_id=? AND captured_at>=? AND voltage IS NOT NULL
+                   ORDER BY captured_at LIMIT 1""",
+                (device_id, started),
             )
-            if current - oldest_prior < timedelta(seconds=60):
+            if not first:
                 continue
-            baseline = statistics.median(prior)
-            drop = baseline - float(row["voltage"])
-            limit = max(4.0, baseline * 0.02)
-            if drop >= limit:
-                values.append({
-                    "captured_at": row["captured_at"],
-                    "voltage": row["voltage"],
-                    "drop_v": round(drop, 2),
-                    "baseline_v": round(baseline, 2),
-                })
-        # Merge consecutive abrupt-drop candidates into one event.
-        for item in values:
-            stamp = datetime.fromisoformat(item["captured_at"].replace("Z", "+00:00"))
-            if episodes:
-                last = episodes[-1]
-                last_stamp = datetime.fromisoformat(last["_last"].replace("Z", "+00:00"))
-                if 0 <= (stamp - last_stamp).total_seconds() <= 30:
-                    last["_last"] = item["captured_at"]
-                    last["minimum_v"] = min(last["minimum_v"], float(item["voltage"]))
-                    last["maximum_drop_v"] = max(last["maximum_drop_v"], item["drop_v"])
-                    last["samples"] += 1
-                    continue
+            finish_at = resolved or db.row(
+                """SELECT MAX(captured_at) AS last FROM readings
+                   WHERE device_id=? AND captured_at>=? AND voltage IS NOT NULL""",
+                (device_id, started),
+            )["last"]
+            if not finish_at:
+                continue
+            values = db.rows(
+                """SELECT captured_at, voltage FROM readings
+                   WHERE device_id=? AND captured_at>=? AND captured_at<=?
+                     AND voltage IS NOT NULL ORDER BY captured_at""",
+                (device_id, started, finish_at),
+            )
+            baseline_rows = db.rows(
+                """SELECT captured_at, voltage FROM readings
+                   WHERE device_id=? AND captured_at>=? AND captured_at<?
+                     AND voltage IS NOT NULL ORDER BY captured_at DESC LIMIT 18""",
+                (device_id, (datetime.fromisoformat(started.replace("Z", "+00:00")) - timedelta(minutes=3)).isoformat(), started),
+            )
+            baseline = None
+            if len(baseline_rows) >= 6:
+                oldest = datetime.fromisoformat(baseline_rows[-1]["captured_at"].replace("Z", "+00:00"))
+                began = datetime.fromisoformat(started.replace("Z", "+00:00"))
+                if began - oldest >= timedelta(seconds=60):
+                    baseline = statistics.median(float(row["voltage"]) for row in baseline_rows)
+            initial_voltage = float(first["voltage"])
+            drop = max(0.0, baseline - initial_voltage) if baseline is not None else None
+            start_dt = datetime.fromisoformat(started.replace("Z", "+00:00"))
+            end_dt = datetime.fromisoformat(finish_at.replace("Z", "+00:00"))
+            duration = max(0, (end_dt - start_dt).total_seconds())
+            volts = [float(row["voltage"]) for row in values]
             episodes.append({
-                "kind": "abrupt", "start": _stamp(item["captured_at"]),
-                "end": _stamp(item["captured_at"]), "_last": item["captured_at"],
-                "recovered": False, "interrupted": False, "duration_seconds": 0,
-                "duration_label": "Puntual / por confirmar",
-                "minimum_v": float(item["voltage"]), "average_v": float(item["voltage"]),
-                "maximum_drop_v": item["drop_v"], "reference_v": item["baseline_v"],
-                "samples": 1,
+                "kind": "abrupt",
+                "start": _stamp(started),
+                "end": _stamp(resolved or finish_at),
+                "recovered": bool(resolved),
+                "interrupted": False,
+                "duration_seconds": round(duration),
+                "duration_label": _duration(duration),
+                "minimum_v": round(min(volts), 2),
+                "average_v": round(sum(volts) / len(volts), 2),
+                "samples": len(values),
+                "maximum_drop_v": round(drop, 2) if drop is not None else None,
+                "reference_v": round(baseline, 2) if baseline is not None else None,
+                "initial_v": round(initial_voltage, 2),
+                "classification": "Caída crítica" if drop is not None and (drop >= 8 or drop >= baseline * 0.04) else "Caída significativa",
             })
-        for event in episodes:
-            event.pop("_last", None)
-            start = datetime.fromisoformat(event["start"].replace("Z", "+00:00"))
-            later = next((r for r in rows if datetime.fromisoformat(r["captured_at"].replace("Z", "+00:00")) > start and float(r["voltage"]) >= 214), None)
-            if later:
-                end = datetime.fromisoformat(later["captured_at"].replace("Z", "+00:00"))
-                event["end"] = _stamp(later["captured_at"])
-                event["recovered"] = True
-                event["duration_seconds"] = round((end - start).total_seconds())
-                event["duration_label"] = _duration(event["duration_seconds"])
 
     episodes.sort(key=lambda event: event["start"], reverse=True)
     return {
