@@ -84,14 +84,36 @@ async def lifespan(app: FastAPI):
     await asyncio.gather(task, return_exceptions=True)
 
 
-app = FastAPI(title="Socketeer", version=VERSION, lifespan=lifespan)
+app = FastAPI(title="Monitor de tensión eléctrica", version=VERSION, lifespan=lifespan)
+from .public import router as public_router
+
+app.include_router(public_router)
 
 
 @app.middleware("http")
 async def optional_basic_auth(request: Request, call_next):
-    """Keep LAN access frictionless by default; opt into Basic auth through .env."""
+    """Separate the public hostname from the private administration surface."""
+    public_host = db.env("PUBLIC_HOST").strip().lower().split(":")[0]
+    request_host = (request.url.hostname or "").lower()
+    is_public_host = bool(public_host and request_host == public_host)
+    path = request.url.path
+    is_public_path = path in {"/public", "/public/"} or path.startswith("/api/public/")
+    if is_public_host and not is_public_path:
+        return Response("Not Found", status_code=404)
+
+    # The public evidence page is read-only and intentionally has no Basic Auth
+    # prompt. The configured public hostname cannot reach private routes.
+    if is_public_host and is_public_path:
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
     password = db.env("AUTH_PASSWORD")
-    if not password or request.url.path in {
+    if not password or path in {
         "/api/health",
         "/manifest.webmanifest",
         "/sw.js",
@@ -104,7 +126,7 @@ async def optional_basic_auth(request: Request, call_next):
         return Response(
             "Authentication required",
             status_code=401,
-            headers={"WWW-Authenticate": 'Basic realm="Socketeer"'},
+            headers={"WWW-Authenticate": 'Basic realm="Monitor privado"'},
         )
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
         origin = request.headers.get("origin")
