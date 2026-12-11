@@ -170,7 +170,7 @@ def test_static_assets_the_pwa_needs_are_served(client):
 
 def test_about_uses_project_defaults(client):
     body = client.get("/api/about").json()
-    assert body["name"] == "Socketeer"
+    assert body["name"] == "Monitor de tensión"
     assert body["version"]
     assert body["project_url"] == "https://github.com/FlashZ/socketeer"
     assert body["license_url"].endswith("/blob/main/LICENSE")
