@@ -19,6 +19,7 @@ from starlette.background import BackgroundTask
 from . import __version__ as VERSION
 from . import database as db
 from .database import DB_PATH
+from .public import router as public_router
 from .services import (
     archive_readings,
     check_budget_alerts,
@@ -85,8 +86,6 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Monitor de tensión eléctrica", version=VERSION, lifespan=lifespan)
-from .public import router as public_router
-
 app.include_router(public_router)
 
 
