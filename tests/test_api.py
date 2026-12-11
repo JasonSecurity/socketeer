@@ -404,3 +404,39 @@ def test_public_custom_threshold_requires_a_finite_numeric_value(client):
     assert client.get("/api/public/episodes?kind=custom").status_code == 422
     assert client.get("/api/public/episodes?kind=custom&threshold=NaN").status_code == 422
     assert client.get("/api/public/episodes?kind=custom&threshold=abc").status_code == 422
+
+
+def test_public_abrupt_view_lists_notified_drop_and_recovery_duration(client):
+    device_id = make_device(client, name="Voltage monitor")
+    now = datetime.now(UTC).replace(microsecond=0)
+    started = now - timedelta(seconds=80)
+    resolved = started + timedelta(seconds=20)
+    with db.connection() as con:
+        for offset in range(-140, 0, 10):
+            con.execute(
+                """INSERT INTO readings(device_id,captured_at,voltage,energy_delta_kwh)
+                   VALUES(?,?,219.6,0)""",
+                (device_id, (started + timedelta(seconds=offset)).isoformat()),
+            )
+        for offset, voltage in ((0, 211.5), (10, 211.5), (20, 214.7)):
+            con.execute(
+                """INSERT INTO readings(device_id,captured_at,voltage,energy_delta_kwh)
+                   VALUES(?,?,?,0)""",
+                (device_id, (started + timedelta(seconds=offset)).isoformat(), voltage),
+            )
+        con.execute(
+            """INSERT INTO alerts(device_id,kind,message,created_at,resolved_at)
+               VALUES(NULL,'supply_voltage','Supply voltage event',?,?)""",
+            (started.isoformat(), resolved.isoformat()),
+        )
+
+    response = client.get("/api/public/episodes?kind=abrupt&hours=1")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["count"] == 1
+    event = body["episodes"][0]
+    assert event["minimum_v"] == 211.5
+    assert event["maximum_drop_v"] == 8.1
+    assert event["classification"] == "Caída crítica"
+    assert event["recovered"] is True
+    assert event["duration_seconds"] == 20
