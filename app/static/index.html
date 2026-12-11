@@ -1672,7 +1672,7 @@
             const meta = alertMeta(a.kind);
             return `<div class="alert sev-${meta.severity}">
               <div class="alert-body">
-                <b>${esc(a.device_name || "Socketeer")} · ${esc(meta.text)}</b>
+                <b>${esc(a.device_name || "Monitor de tensión")} · ${esc(meta.text)}</b>
                 <div class="muted">${esc(a.message)}</div>
                 <div class="muted">${relative(a.created_at)} · ${ago(a.created_at)}</div>
               </div>
@@ -1766,7 +1766,7 @@
           $("#freshness").className = "pill bad";
           // Leave the last good dashboard on screen rather than blanking it.
           setConnectionError(
-            `No se pudo conectar con Socketeer: ${e.message || e}. Se muestran los últimos valores disponibles y se volverá a intentar.`,
+            `No se pudo conectar con el monitor de tensión: ${e.message || e}. Se muestran los últimos valores disponibles y se volverá a intentar.`,
           );
         } finally {
           const delay = Math.min(
