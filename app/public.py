@@ -6,6 +6,7 @@ restricted by the host gate in main.py; never mount this app as a separate admin
 import math
 import statistics
 from datetime import UTC, datetime, timedelta
+from functools import lru_cache
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Query
@@ -41,6 +42,7 @@ def _device():
     return max(candidates)[1]
 
 
+@lru_cache(maxsize=1)
 def _zone():
     from zoneinfo import ZoneInfo
     return ZoneInfo(db.settings()["timezone"])
