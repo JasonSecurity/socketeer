@@ -254,9 +254,10 @@ def public_episodes(
             )["last"]
             if not finish_at:
                 continue
+            end_operator = "<" if resolved else "<="
             values = db.rows(
-                """SELECT captured_at, voltage FROM readings
-                   WHERE device_id=? AND captured_at>=? AND captured_at<=?
+                f"""SELECT captured_at, voltage FROM readings
+                   WHERE device_id=? AND captured_at>=? AND captured_at{end_operator}?
                      AND voltage IS NOT NULL ORDER BY captured_at""",
                 (device_id, started, finish_at),
             )
