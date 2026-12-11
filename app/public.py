@@ -333,6 +333,6 @@ def public_intervals(hours: int = Query(default=720, ge=1, le=2160)):
             "samples": row["samples"],
             "below_limit": float(row["average_v"]) < 209.0,
             "near_limit": 209.0 <= float(row["average_v"]) < 212.0,
-            "sample_complete": row["samples"] >= 60,
+            "sample_complete": row["samples"] >= 81,
         })
     return {"hours": hours, "count": len(result), "intervals": result}
