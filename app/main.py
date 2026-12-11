@@ -58,7 +58,7 @@ def about_links() -> dict:
         db.env("LICENSE_URL") or (f"{project.rstrip('/')}/blob/main/LICENSE" if project else "")
     )
     return {
-        "name": db.env("PROJECT_NAME", "Monitor de tensión").strip()[:60] or "Socketeer",
+        "name": db.env("PROJECT_NAME", "Monitor de tensión").strip()[:60] or "Monitor de tensión",
         "version": VERSION,
         "project_url": project,
         "license_url": licence,
@@ -698,7 +698,7 @@ async def restore_database(request: Request, confirm: str = ""):
             }
             integrity = candidate.execute("PRAGMA integrity_check").fetchone()[0]
         if not {"devices", "readings", "settings"}.issubset(tables) or integrity != "ok":
-            raise HTTPException(422, "That file is not a valid Socketeer backup")
+            raise HTTPException(422, "That file is not a valid voltage-monitor backup")
         async with app.state.poll_lock:
             with db.connection() as current:
                 current.execute("PRAGMA wal_checkpoint(TRUNCATE)")
