@@ -57,7 +57,7 @@ def about_links() -> dict:
         db.env("LICENSE_URL") or (f"{project.rstrip('/')}/blob/main/LICENSE" if project else "")
     )
     return {
-        "name": db.env("PROJECT_NAME", "Socketeer").strip()[:60] or "Socketeer",
+        "name": db.env("PROJECT_NAME", "Monitor de tensión").strip()[:60] or "Socketeer",
         "version": VERSION,
         "project_url": project,
         "license_url": licence,
