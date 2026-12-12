@@ -92,7 +92,7 @@ def _range_bounds(hours: int, start: str | None, end: str | None):
             raise HTTPException(422, "La fecha final debe ser posterior a la inicial")
         if end_dt - start_dt > timedelta(days=365):
             raise HTTPException(422, "El período personalizado no puede superar 365 días")
-        return start_dt.isoformat(), end_dt.isoformat()
+        return start_dt.isoformat(timespec="seconds"), end_dt.isoformat(timespec="seconds")
     end_dt = datetime.fromtimestamp(int(datetime.now(UTC).timestamp() // 10) * 10, UTC)
     return (end_dt - timedelta(hours=hours)).isoformat(), end_dt.isoformat()
 
