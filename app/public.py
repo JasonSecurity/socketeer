@@ -101,7 +101,7 @@ def _history_rows(device_id: int, since: str, until: str | None = None):
     if until:
         return _rows(
             """SELECT captured_at, voltage FROM readings
-               WHERE device_id=? AND captured_at>=? AND captured_at<=?
+               WHERE device_id=? AND captured_at>=? AND captured_at<?
                  AND voltage IS NOT NULL
                ORDER BY captured_at""",
             (device_id, since, until),
@@ -267,7 +267,6 @@ def public_episodes(
         raise HTTPException(422, "Indica un umbral personalizado")
     device_id = _device()
     since, until = _range_bounds(hours, start, end)
-    since_dt = datetime.fromisoformat(since)
     rows = _history_rows(device_id, since, until)
 
     if kind == "below209":
@@ -297,14 +296,15 @@ def public_episodes(
             )
             if not first:
                 continue
-            finish_at = resolved or _row(
+            recovered_in_range = bool(resolved and resolved < until)
+            finish_at = resolved if recovered_in_range else _row(
                 """SELECT MAX(captured_at) AS last FROM readings
                    WHERE device_id=? AND captured_at>=? AND captured_at<? AND voltage IS NOT NULL""",
                 (device_id, started, until),
             )["last"]
             if not finish_at:
                 continue
-            end_operator = "<" if resolved else "<="
+            end_operator = "<" if recovered_in_range else "<="
             values = _rows(
                 f"""SELECT captured_at, voltage FROM readings
                    WHERE device_id=? AND captured_at>=? AND captured_at{end_operator}?
@@ -332,8 +332,8 @@ def public_episodes(
             episodes.append({
                 "kind": "abrupt",
                 "start": _stamp(started),
-                "end": _stamp(resolved or finish_at),
-                "recovered": bool(resolved),
+                "end": _stamp(resolved if recovered_in_range else finish_at),
+                "recovered": recovered_in_range,
                 "interrupted": False,
                 "duration_seconds": round(duration),
                 "duration_label": _duration(duration),
