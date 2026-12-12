@@ -291,16 +291,16 @@ def public_episodes(
             resolved = alert["resolved_at"]
             first = _row(
                 """SELECT captured_at, voltage FROM readings
-                   WHERE device_id=? AND captured_at>=? AND voltage IS NOT NULL
+                   WHERE device_id=? AND captured_at>=? AND captured_at<? AND voltage IS NOT NULL
                    ORDER BY captured_at LIMIT 1""",
-                (device_id, started),
+                (device_id, started, until),
             )
             if not first:
                 continue
             finish_at = resolved or _row(
                 """SELECT MAX(captured_at) AS last FROM readings
-                   WHERE device_id=? AND captured_at>=? AND voltage IS NOT NULL""",
-                (device_id, started),
+                   WHERE device_id=? AND captured_at>=? AND captured_at<? AND voltage IS NOT NULL""",
+                (device_id, started, until),
             )["last"]
             if not finish_at:
                 continue
