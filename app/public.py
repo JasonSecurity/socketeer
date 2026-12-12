@@ -18,6 +18,26 @@ router = APIRouter()
 STATIC = Path(__file__).parent / "static"
 
 
+@lru_cache(maxsize=256)
+def _cached_rows(query: str, parameters: tuple, bucket: int):
+    # Share identical public reads for 10 seconds across visitors. The bucket
+    # rolls over at the same cadence as the meter's sampling interval.
+    return db.rows(query, parameters)
+
+
+@lru_cache(maxsize=256)
+def _cached_row(query: str, parameters: tuple, bucket: int):
+    return db.row(query, parameters)
+
+
+def _rows(query: str, parameters=()):
+    return _cached_rows(query, tuple(parameters), int(datetime.now(UTC).timestamp() // 10))
+
+
+def _row(query: str, parameters=()):
+    return _cached_row(query, tuple(parameters), int(datetime.now(UTC).timestamp() // 10))
+
+
 def _device():
     devices = db.rows(
         """SELECT id FROM devices
