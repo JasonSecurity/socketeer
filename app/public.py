@@ -204,14 +204,16 @@ def public_status():
         "SELECT COUNT(*) AS count FROM readings WHERE device_id=? AND voltage IS NOT NULL",
         (device_id,),
     )
-    available_dates = sorted({
-        _stamp(item["day"] + "T12:00:00+00:00")[:10]
-        for item in _rows(
-            """SELECT DISTINCT substr(captured_at,1,10) AS day FROM readings
-               WHERE device_id=? AND voltage IS NOT NULL ORDER BY day""",
-            (device_id,),
-        )
-    })
+    available_dates = set()
+    for item in _rows(
+        """SELECT MIN(captured_at) AS first, MAX(captured_at) AS last
+           FROM readings WHERE device_id=? AND voltage IS NOT NULL
+           GROUP BY substr(captured_at,1,10)""",
+        (device_id,),
+    ):
+        available_dates.add(_stamp(item["first"])[:10])
+        available_dates.add(_stamp(item["last"])[:10])
+    available_dates = sorted(available_dates)
     now = datetime.now(UTC)
     captured = datetime.fromisoformat(latest["captured_at"].replace("Z", "+00:00"))
     age = max(0, (now - captured).total_seconds())
