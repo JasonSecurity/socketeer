@@ -205,7 +205,8 @@ def public_status():
 @router.get("/api/public/history")
 def public_history(hours: int = Query(default=24, ge=1, le=720)):
     device_id = _device()
-    since = (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
+    cache_time = datetime.fromtimestamp(int(datetime.now(UTC).timestamp() // 10) * 10, UTC)
+    since = (cache_time - timedelta(hours=hours)).isoformat()
     rows = _rows(
         """SELECT substr(captured_at,1,16) AS bucket,
                   AVG(voltage) AS average_v, MIN(voltage) AS minimum_v,
@@ -238,7 +239,8 @@ def public_episodes(
     if kind == "custom" and threshold is None:
         raise HTTPException(422, "Indica un umbral personalizado")
     device_id = _device()
-    since_dt = datetime.now(UTC) - timedelta(hours=hours)
+    cache_time = datetime.fromtimestamp(int(datetime.now(UTC).timestamp() // 10) * 10, UTC)
+    since_dt = cache_time - timedelta(hours=hours)
     since = since_dt.isoformat()
     rows = _history_rows(device_id, since)
 
@@ -331,7 +333,8 @@ def public_episodes(
 def public_intervals(hours: int = Query(default=720, ge=1, le=2160)):
     """15-minute averages, the interval basis referenced by the NTCSE."""
     device_id = _device()
-    since = (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
+    cache_time = datetime.fromtimestamp(int(datetime.now(UTC).timestamp() // 10) * 10, UTC)
+    since = (cache_time - timedelta(hours=hours)).isoformat()
     rows = _rows(
         """SELECT CAST(strftime('%s',captured_at) AS INTEGER)/900 AS period,
                   AVG(voltage) AS average_v, MIN(voltage) AS minimum_v,
