@@ -39,7 +39,7 @@ def _row(query: str, parameters=()):
 
 
 def _device():
-    devices = db.rows(
+    devices = _rows(
         """SELECT id FROM devices
            WHERE enabled=1 AND archived_at IS NULL
            ORDER BY id"""
@@ -50,7 +50,7 @@ def _device():
     # configured, use the one with the most recent voltage sample.
     candidates = []
     for item in devices:
-        row = db.row(
+        row = _row(
             """SELECT MAX(captured_at) AS latest FROM readings
                WHERE device_id=? AND voltage IS NOT NULL""",
             (item["id"],),
@@ -168,17 +168,17 @@ def public_page():
 @router.get("/api/public/status")
 def public_status():
     device_id = _device()
-    latest = db.row(
+    latest = _row(
         """SELECT captured_at,voltage FROM readings
            WHERE device_id=? AND voltage IS NOT NULL
            ORDER BY captured_at DESC LIMIT 1""",
         (device_id,),
     )
-    first = db.row(
+    first = _row(
         "SELECT MIN(captured_at) AS first FROM readings WHERE device_id=? AND voltage IS NOT NULL",
         (device_id,),
     )
-    count = db.row(
+    count = _row(
         "SELECT COUNT(*) AS count FROM readings WHERE device_id=? AND voltage IS NOT NULL",
         (device_id,),
     )
@@ -206,7 +206,7 @@ def public_status():
 def public_history(hours: int = Query(default=24, ge=1, le=720)):
     device_id = _device()
     since = (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
-    rows = db.rows(
+    rows = _rows(
         """SELECT substr(captured_at,1,16) AS bucket,
                   AVG(voltage) AS average_v, MIN(voltage) AS minimum_v,
                   MAX(voltage) AS maximum_v, COUNT(*) AS samples
@@ -251,7 +251,7 @@ def public_episodes(
     else:
         # Use the alert episode ledger, not a fresh heuristic scan. This lists
         # the actual voltage episodes that generated notifications.
-        alerts = db.rows(
+        alerts = _rows(
             """SELECT created_at, resolved_at FROM alerts
                WHERE kind='supply_voltage' AND device_id IS NULL AND created_at>=?
                ORDER BY created_at DESC LIMIT 500""",
@@ -261,7 +261,7 @@ def public_episodes(
         for alert in alerts:
             started = alert["created_at"]
             resolved = alert["resolved_at"]
-            first = db.row(
+            first = _row(
                 """SELECT captured_at, voltage FROM readings
                    WHERE device_id=? AND captured_at>=? AND voltage IS NOT NULL
                    ORDER BY captured_at LIMIT 1""",
@@ -269,7 +269,7 @@ def public_episodes(
             )
             if not first:
                 continue
-            finish_at = resolved or db.row(
+            finish_at = resolved or _row(
                 """SELECT MAX(captured_at) AS last FROM readings
                    WHERE device_id=? AND captured_at>=? AND voltage IS NOT NULL""",
                 (device_id, started),
@@ -277,13 +277,13 @@ def public_episodes(
             if not finish_at:
                 continue
             end_operator = "<" if resolved else "<="
-            values = db.rows(
+            values = _rows(
                 f"""SELECT captured_at, voltage FROM readings
                    WHERE device_id=? AND captured_at>=? AND captured_at{end_operator}?
                      AND voltage IS NOT NULL ORDER BY captured_at""",
                 (device_id, started, finish_at),
             )
-            baseline_rows = db.rows(
+            baseline_rows = _rows(
                 """SELECT captured_at, voltage FROM readings
                    WHERE device_id=? AND captured_at>=? AND captured_at<?
                      AND voltage IS NOT NULL ORDER BY captured_at DESC LIMIT 18""",
@@ -332,7 +332,7 @@ def public_intervals(hours: int = Query(default=720, ge=1, le=2160)):
     """15-minute averages, the interval basis referenced by the NTCSE."""
     device_id = _device()
     since = (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
-    rows = db.rows(
+    rows = _rows(
         """SELECT CAST(strftime('%s',captured_at) AS INTEGER)/900 AS period,
                   AVG(voltage) AS average_v, MIN(voltage) AS minimum_v,
                   MAX(voltage) AS maximum_v, COUNT(*) AS samples
