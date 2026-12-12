@@ -30,7 +30,7 @@ tr:nth-child(even) td{background:#1b2a39}
 .period-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center}
 .period-controls{display:flex;gap:7px;flex-wrap:wrap}
 .period-custom{display:none;grid-column:1/-1;align-items:end;gap:9px;flex-wrap:wrap}
-.period-custom.visible{display:flex}
+.period-custom.visible{display:flex}.episode-period-custom{margin:8px 0 12px;padding:11px 12px;background:#142231;border:1px solid #34495e;border-radius:12px}.episode-period-custom.visible{display:flex}
 .period-custom label{display:grid;gap:4px;color:var(--muted);font-size:12px}
 .period-custom input{width:auto;min-width:145px}
 .episode-period{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:12px 0 8px;padding:11px 12px;background:#142231;border:1px solid #34495e;border-radius:12px}
@@ -88,6 +88,12 @@ details.card>.details-body{padding:0 19px 19px}
  <h2>Explorar episodios de tensión</h2>
  <p class="muted">Cada episodio agrupa muestras consecutivas. La duración se estima entre el inicio y la primera lectura de recuperación; los huecos de muestreo superiores a 20 segundos no se contabilizan como continuidad.</p>
  <div class="episode-period"><span class="episode-period-label">Período de episodios</span><div class="period-controls" aria-label="Período para explorar episodios"><button data-period="24" class="active">24 h</button><button data-period="168">7 días</button><button data-period="720">30 días</button><button data-period="custom">Fechas</button></div></div>
+ <div class="period-custom episode-period-custom" id="episodeCustomRange">
+  <label>Desde<input type="date" id="episodeRangeStart"></label>
+  <label>Hasta<input type="date" id="episodeRangeEnd"></label>
+  <button id="episodeApplyRange" class="active">Aplicar período</button>
+  <span class="muted" id="episodeRangeStatus" aria-live="polite"></span>
+ </div>
  <div class="toolbar" id="filters">
   <button class="red active" data-kind="below209">🔴 Por debajo de 209 V</button>
   <button class="yellow" data-kind="near">🟡 Cerca del límite (209–212 V)</button>
@@ -139,11 +145,15 @@ const chart=$("#chart");chart.addEventListener("pointerdown",e=>{chart.setPointe
 $("#zoomIn").onclick=()=>zoom(.7);$("#zoomOut").onclick=()=>zoom(1.4);$("#resetZoom").onclick=()=>{state.viewHours=state.hours;state.center=Date.now();state.followLive=true;clampView();drawChart()};
 function reloadPeriod(){state.center=Date.now();state.viewHours=state.hours;state.followLive=true;state.historyLoaded=false;refreshHistory();refreshEpisodes();if($("#intervalPanel").open)refreshIntervals()}
 function syncPeriodButtons(value){document.querySelectorAll("[data-period]").forEach(x=>x.classList.toggle("active",x.dataset.period===String(value)))}
-document.querySelectorAll("[data-period]").forEach(b=>b.onclick=()=>{const custom=b.dataset.period==="custom";syncPeriodButtons(b.dataset.period);$("#customRange").classList.toggle("visible",custom);if(custom){$("#customRange").scrollIntoView({behavior:"smooth",block:"center"});return}state.hours=+b.dataset.period;state.customStart=null;state.customEnd=null;$("#rangeStatus").textContent="";reloadPeriod()}); 
-function guardCalendarDate(input){if(input.value&&!state.availableDates.includes(input.value)){input.value="";$("#rangeStatus").textContent="Ese día no tiene registros. Selecciona una fecha disponible.";}}
-$("#rangeStart").addEventListener("change",e=>guardCalendarDate(e.currentTarget));
-$("#rangeEnd").addEventListener("change",e=>guardCalendarDate(e.currentTarget));
-$("#applyRange").onclick=()=>{const a=$("#rangeStart").value,b=$("#rangeEnd").value;if(!a||!b||a>b){$("#rangeStatus").textContent="Selecciona un rango válido.";return}if(state.firstDate&&a<state.firstDate){$("#rangeStatus").textContent="No hay registros anteriores al inicio del historial.";return}if(b>state.lastDate){$("#rangeStatus").textContent="No se pueden seleccionar fechas futuras.";return}if(!state.availableDates.includes(a)||!state.availableDates.includes(b)){$("#rangeStatus").textContent="La fecha inicial y la final deben tener registros. Elige días con datos.";return}const days=(new Date(b+"T00:00:00")-new Date(a+"T00:00:00"))/86400000+1;if(days>365){$("#rangeStatus").textContent="El rango máximo es de 365 días.";return}state.customStart=a;state.customEnd=b;state.hours=Math.max(1,days*24);syncPeriodButtons("custom");$("#rangeStatus").textContent="Período aplicado";reloadPeriod()};
+document.querySelectorAll("[data-period]").forEach(b=>b.onclick=()=>{const custom=b.dataset.period==="custom",fromEpisodes=!!b.closest(".episode-period");syncPeriodButtons(b.dataset.period);$("#customRange").classList.toggle("visible",custom&&!fromEpisodes);$("#episodeCustomRange").classList.toggle("visible",custom&&fromEpisodes);if(custom){if(!fromEpisodes){$("#customRange").scrollIntoView({behavior:"smooth",block:"center"})}return}state.hours=+b.dataset.period;state.customStart=null;state.customEnd=null;$("#rangeStatus").textContent="";$("#episodeRangeStatus").textContent="";reloadPeriod()});
+function guardCalendarDate(input,status){if(input.value&&!state.availableDates.includes(input.value)){input.value="";status.textContent="Ese día no tiene registros. Selecciona una fecha disponible.";}}
+$("#rangeStart").addEventListener("change",e=>guardCalendarDate(e.currentTarget,$("#rangeStatus")));
+$("#rangeEnd").addEventListener("change",e=>guardCalendarDate(e.currentTarget,$("#rangeStatus")));
+$("#episodeRangeStart").addEventListener("change",e=>guardCalendarDate(e.currentTarget,$("#episodeRangeStatus")));
+$("#episodeRangeEnd").addEventListener("change",e=>guardCalendarDate(e.currentTarget,$("#episodeRangeStatus")));
+function applyCustomRange(startId,endId,statusId){const a=$(startId).value,b=$(endId).value,status=$(statusId);if(!a||!b||a>b){status.textContent="Selecciona un rango válido.";return}if(state.firstDate&&a<state.firstDate){status.textContent="No hay registros anteriores al inicio del historial.";return}if(b>state.lastDate){status.textContent="No se pueden seleccionar fechas futuras.";return}if(!state.availableDates.includes(a)||!state.availableDates.includes(b)){status.textContent="La fecha inicial y la final deben tener registros. Elige días con datos.";return}const days=(new Date(b+"T00:00:00")-new Date(a+"T00:00:00"))/86400000+1;if(days>365){status.textContent="El rango máximo es de 365 días.";return}state.customStart=a;state.customEnd=b;state.hours=Math.max(1,days*24);$("#rangeStart").value=a;$("#rangeEnd").value=b;$("#episodeRangeStart").value=a;$("#episodeRangeEnd").value=b;syncPeriodButtons("custom");status.textContent="Período aplicado";$("#rangeStatus").textContent="Período aplicado";$("#episodeRangeStatus").textContent="Período aplicado";reloadPeriod()}
+$("#applyRange").onclick=()=>applyCustomRange("#rangeStart","#rangeEnd","#rangeStatus");
+$("#episodeApplyRange").onclick=()=>applyCustomRange("#episodeRangeStart","#episodeRangeEnd","#episodeRangeStatus");
 $("#intervalPanel").addEventListener("toggle",()=>{if($("#intervalPanel").open)refreshIntervals()});
 document.querySelectorAll("[data-kind]").forEach(b=>b.onclick=()=>{document.querySelectorAll("[data-kind]").forEach(x=>x.classList.toggle("active",x===b));refreshEpisodes(b.dataset.kind,null)});
 $("#applyCustom").onclick=()=>{const raw=$("#customThreshold").value.trim();if(!/^[0-9]{1,3}(\.[0-9]{1,2})?$/.test(raw)){ $("#customThreshold").setCustomValidity("Usa un número como 209 o 209.9");$("#customThreshold").reportValidity();return}const value=Number(raw);if(!Number.isFinite(value)||value<1||value>600){$("#customThreshold").setCustomValidity("El valor debe estar entre 1 y 600 V");$("#customThreshold").reportValidity();return}$("#customThreshold").setCustomValidity("");document.querySelectorAll("[data-kind]").forEach(x=>x.classList.remove("active"));refreshEpisodes("custom",value)};
