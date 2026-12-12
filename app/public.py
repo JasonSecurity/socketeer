@@ -77,14 +77,14 @@ def _stamp(value):
 
 def _history_rows(device_id: int, since: str, until: str | None = None):
     if until:
-        return db.rows(
+        return _rows(
             """SELECT captured_at, voltage FROM readings
                WHERE device_id=? AND captured_at>=? AND captured_at<=?
                  AND voltage IS NOT NULL
                ORDER BY captured_at""",
             (device_id, since, until),
         )
-    return db.rows(
+    return _rows(
         """SELECT captured_at, voltage FROM readings
            WHERE device_id=? AND captured_at>=? AND voltage IS NOT NULL
            ORDER BY captured_at""",
