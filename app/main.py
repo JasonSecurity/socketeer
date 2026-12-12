@@ -96,6 +96,12 @@ async def optional_basic_auth(request: Request, call_next):
     request_host = (request.url.hostname or "").lower()
     is_public_host = bool(public_host and request_host == public_host)
     path = request.url.path
+    # On the dedicated public hostname, expose the read-only evidence dashboard
+    # at / so Cloudflare Tunnel origins do not need a path component.
+    if is_public_host and path == "/":
+        request.scope["path"] = "/public/"
+        request.scope["raw_path"] = b"/public/"
+        path = "/public/"
     is_public_path = path in {"/public", "/public/"} or path.startswith("/api/public/")
     if is_public_host and not is_public_path:
         return Response("Not Found", status_code=404)

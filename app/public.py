@@ -38,6 +38,18 @@ def _row(query: str, parameters=()):
     return _cached_row(query, tuple(parameters), int(datetime.now(UTC).timestamp() // 10))
 
 
+@lru_cache(maxsize=24)
+def _available_day_rows(device_id: int, hour_bucket: int):
+    # Calendar availability changes slowly; avoid scanning the full history on
+    # every 10-second live-status refresh.
+    return db.rows(
+        """SELECT MIN(captured_at) AS first, MAX(captured_at) AS last
+           FROM readings WHERE device_id=? AND voltage IS NOT NULL
+           GROUP BY substr(captured_at,1,10)""",
+        (device_id,),
+    )
+
+
 def _device():
     devices = _rows(
         """SELECT id FROM devices
@@ -75,11 +87,33 @@ def _stamp(value):
     return parsed.astimezone(_zone()).isoformat()
 
 
+def _range_bounds(hours: int, start: str | None, end: str | None):
+    """Return a validated UTC half-open range for public dashboard queries."""
+    if bool(start) != bool(end):
+        raise HTTPException(422, "Indica ambas fechas: inicio y fin")
+    if start and end:
+        try:
+            start_dt = datetime.fromisoformat(start.replace("Z", "+00:00"))
+            end_dt = datetime.fromisoformat(end.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise HTTPException(422, "Formato de fecha inválido") from exc
+        if start_dt.tzinfo is None or end_dt.tzinfo is None:
+            raise HTTPException(422, "Las fechas deben incluir zona horaria")
+        start_dt, end_dt = start_dt.astimezone(UTC), end_dt.astimezone(UTC)
+        if end_dt <= start_dt:
+            raise HTTPException(422, "La fecha final debe ser posterior a la inicial")
+        if end_dt - start_dt > timedelta(days=365):
+            raise HTTPException(422, "El período personalizado no puede superar 365 días")
+        return start_dt.isoformat(timespec="seconds"), end_dt.isoformat(timespec="seconds")
+    end_dt = datetime.fromtimestamp(int(datetime.now(UTC).timestamp() // 10) * 10, UTC)
+    return (end_dt - timedelta(hours=hours)).isoformat(), end_dt.isoformat()
+
+
 def _history_rows(device_id: int, since: str, until: str | None = None):
     if until:
         return _rows(
             """SELECT captured_at, voltage FROM readings
-               WHERE device_id=? AND captured_at>=? AND captured_at<=?
+               WHERE device_id=? AND captured_at>=? AND captured_at<?
                  AND voltage IS NOT NULL
                ORDER BY captured_at""",
             (device_id, since, until),
@@ -182,6 +216,12 @@ def public_status():
         "SELECT COUNT(*) AS count FROM readings WHERE device_id=? AND voltage IS NOT NULL",
         (device_id,),
     )
+    available_dates = set()
+    hour_bucket = int(datetime.now(UTC).timestamp() // 3600)
+    for item in _available_day_rows(device_id, hour_bucket):
+        available_dates.add(_stamp(item["first"])[:10])
+        available_dates.add(_stamp(item["last"])[:10])
+    available_dates = sorted(available_dates)
     now = datetime.now(UTC)
     captured = datetime.fromisoformat(latest["captured_at"].replace("Z", "+00:00"))
     age = max(0, (now - captured).total_seconds())
@@ -193,6 +233,7 @@ def public_status():
         "captured_at": _stamp(latest["captured_at"]),
         "age_seconds": round(age),
         "first_reading_at": _stamp(first["first"]),
+        "available_dates": available_dates,
         "samples_total": count["count"],
         "nominal_v": 220,
         "warning_v": 212,
@@ -203,18 +244,21 @@ def public_status():
 
 
 @router.get("/api/public/history")
-def public_history(hours: int = Query(default=24, ge=1, le=720)):
+def public_history(
+    hours: int = Query(default=24, ge=1, le=8760),
+    start: str | None = None,
+    end: str | None = None,
+):
     device_id = _device()
-    cache_time = datetime.fromtimestamp(int(datetime.now(UTC).timestamp() // 10) * 10, UTC)
-    since = (cache_time - timedelta(hours=hours)).isoformat()
+    since, until = _range_bounds(hours, start, end)
     rows = _rows(
         """SELECT substr(captured_at,1,16) AS bucket,
                   AVG(voltage) AS average_v, MIN(voltage) AS minimum_v,
                   MAX(voltage) AS maximum_v, COUNT(*) AS samples
            FROM readings
-           WHERE device_id=? AND captured_at>=? AND voltage IS NOT NULL
+           WHERE device_id=? AND captured_at>=? AND captured_at<? AND voltage IS NOT NULL
            GROUP BY bucket ORDER BY bucket""",
-        (device_id, since),
+        (device_id, since, until),
     )
     return {
         "hours": hours,
@@ -232,17 +276,17 @@ def public_history(hours: int = Query(default=24, ge=1, le=720)):
 def public_episodes(
     kind: str = Query(pattern=r"^(below209|near|abrupt|custom)$"),
     threshold: float | None = Query(default=None, ge=1, le=600),
-    hours: int = Query(default=720, ge=1, le=2160),
+    hours: int = Query(default=24, ge=1, le=8760),
+    start: str | None = None,
+    end: str | None = None,
 ):
     if threshold is not None and not math.isfinite(threshold):
         raise HTTPException(422, "El umbral debe ser un número finito")
     if kind == "custom" and threshold is None:
         raise HTTPException(422, "Indica un umbral personalizado")
     device_id = _device()
-    cache_time = datetime.fromtimestamp(int(datetime.now(UTC).timestamp() // 10) * 10, UTC)
-    since_dt = cache_time - timedelta(hours=hours)
-    since = since_dt.isoformat()
-    rows = _history_rows(device_id, since)
+    since, until = _range_bounds(hours, start, end)
+    rows = _history_rows(device_id, since, until)
 
     if kind == "below209":
         episodes = _episodes(rows, lambda value: value < 209.0, "below209")
@@ -255,9 +299,9 @@ def public_episodes(
         # the actual voltage episodes that generated notifications.
         alerts = _rows(
             """SELECT created_at, resolved_at FROM alerts
-               WHERE kind='supply_voltage' AND device_id IS NULL AND created_at>=?
+               WHERE kind='supply_voltage' AND device_id IS NULL AND created_at>=? AND created_at<?
                ORDER BY created_at DESC LIMIT 500""",
-            (since,),
+            (since, until),
         )
         episodes = []
         for alert in alerts:
@@ -265,20 +309,21 @@ def public_episodes(
             resolved = alert["resolved_at"]
             first = _row(
                 """SELECT captured_at, voltage FROM readings
-                   WHERE device_id=? AND captured_at>=? AND voltage IS NOT NULL
+                   WHERE device_id=? AND captured_at>=? AND captured_at<? AND voltage IS NOT NULL
                    ORDER BY captured_at LIMIT 1""",
-                (device_id, started),
+                (device_id, started, until),
             )
             if not first:
                 continue
-            finish_at = resolved or _row(
+            recovered_in_range = bool(resolved and resolved < until)
+            finish_at = resolved if recovered_in_range else _row(
                 """SELECT MAX(captured_at) AS last FROM readings
-                   WHERE device_id=? AND captured_at>=? AND voltage IS NOT NULL""",
-                (device_id, started),
+                   WHERE device_id=? AND captured_at>=? AND captured_at<? AND voltage IS NOT NULL""",
+                (device_id, started, until),
             )["last"]
             if not finish_at:
                 continue
-            end_operator = "<" if resolved else "<="
+            end_operator = "<" if recovered_in_range else "<="
             values = _rows(
                 f"""SELECT captured_at, voltage FROM readings
                    WHERE device_id=? AND captured_at>=? AND captured_at{end_operator}?
@@ -306,8 +351,8 @@ def public_episodes(
             episodes.append({
                 "kind": "abrupt",
                 "start": _stamp(started),
-                "end": _stamp(resolved or finish_at),
-                "recovered": bool(resolved),
+                "end": _stamp(resolved if recovered_in_range else finish_at),
+                "recovered": recovered_in_range,
                 "interrupted": False,
                 "duration_seconds": round(duration),
                 "duration_label": _duration(duration),
@@ -330,19 +375,22 @@ def public_episodes(
 
 
 @router.get("/api/public/intervals")
-def public_intervals(hours: int = Query(default=720, ge=1, le=2160)):
+def public_intervals(
+    hours: int = Query(default=24, ge=1, le=8760),
+    start: str | None = None,
+    end: str | None = None,
+):
     """15-minute averages, the interval basis referenced by the NTCSE."""
     device_id = _device()
-    cache_time = datetime.fromtimestamp(int(datetime.now(UTC).timestamp() // 10) * 10, UTC)
-    since = (cache_time - timedelta(hours=hours)).isoformat()
+    since, until = _range_bounds(hours, start, end)
     rows = _rows(
         """SELECT CAST(strftime('%s',captured_at) AS INTEGER)/900 AS period,
                   AVG(voltage) AS average_v, MIN(voltage) AS minimum_v,
                   MAX(voltage) AS maximum_v, COUNT(*) AS samples
            FROM readings
-           WHERE device_id=? AND captured_at>=? AND voltage IS NOT NULL
+           WHERE device_id=? AND captured_at>=? AND captured_at<? AND voltage IS NOT NULL
            GROUP BY period ORDER BY period DESC""",
-        (device_id, since),
+        (device_id, since, until),
     )
     result = []
     for row in rows:
