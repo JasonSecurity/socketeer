@@ -38,6 +38,18 @@ def _row(query: str, parameters=()):
     return _cached_row(query, tuple(parameters), int(datetime.now(UTC).timestamp() // 10))
 
 
+@lru_cache(maxsize=24)
+def _available_day_rows(device_id: int, hour_bucket: int):
+    # Calendar availability changes slowly; avoid scanning the full history on
+    # every 10-second live-status refresh.
+    return db.rows(
+        """SELECT MIN(captured_at) AS first, MAX(captured_at) AS last
+           FROM readings WHERE device_id=? AND voltage IS NOT NULL
+           GROUP BY substr(captured_at,1,10)""",
+        (device_id,),
+    )
+
+
 def _device():
     devices = _rows(
         """SELECT id FROM devices
@@ -205,12 +217,8 @@ def public_status():
         (device_id,),
     )
     available_dates = set()
-    for item in _rows(
-        """SELECT MIN(captured_at) AS first, MAX(captured_at) AS last
-           FROM readings WHERE device_id=? AND voltage IS NOT NULL
-           GROUP BY substr(captured_at,1,10)""",
-        (device_id,),
-    ):
+    hour_bucket = int(datetime.now(UTC).timestamp() // 3600)
+    for item in _available_day_rows(device_id, hour_bucket):
         available_dates.add(_stamp(item["first"])[:10])
         available_dates.add(_stamp(item["last"])[:10])
     available_dates = sorted(available_dates)
