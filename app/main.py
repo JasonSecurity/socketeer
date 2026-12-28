@@ -78,6 +78,9 @@ async def _cached_public_response(request: Request, call_next):
             ttl = 5 if request.url.path.endswith("/status") else (15 if request.url.path.endswith("/history") else 30)
             headers = {"Content-Type": response.headers.get("content-type", "application/json")}
             size = len(body)
+            previous = _PUBLIC_RESPONSE_CACHE.pop(key, None)
+            if previous:
+                _PUBLIC_RESPONSE_CACHE_BYTES -= previous[3]
             _PUBLIC_RESPONSE_CACHE[key] = (now + ttl, body, headers, size)
             _PUBLIC_RESPONSE_CACHE_BYTES += size
             _PUBLIC_RESPONSE_CACHE.move_to_end(key)
