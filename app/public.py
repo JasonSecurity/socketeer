@@ -3,6 +3,7 @@
 This router intentionally exposes voltage telemetry only. The public hostname is
 restricted by the host gate in main.py; never mount this app as a separate admin UI.
 """
+
 import math
 import statistics
 from datetime import UTC, datetime, timedelta
@@ -98,6 +99,7 @@ def _device():
 @lru_cache(maxsize=1)
 def _zone():
     from zoneinfo import ZoneInfo
+
     return ZoneInfo(db.settings()["timezone"])
 
 
@@ -162,23 +164,26 @@ def _episodes(rows, predicate, label):
             return
         recovery_time = (
             datetime.fromisoformat(recovery["captured_at"].replace("Z", "+00:00"))
-            if recovery else None
+            if recovery
+            else None
         )
         end_time = recovery_time or last_time
         end_text = recovery["captured_at"] if recovery else last_text
         duration = max(0, (end_time - first_time).total_seconds())
-        episodes.append({
-            "kind": label,
-            "start": _stamp(first_text),
-            "end": _stamp(end_text),
-            "recovered": bool(recovery),
-            "interrupted": interrupted,
-            "duration_seconds": round(duration),
-            "duration_label": _duration(duration),
-            "minimum_v": round(minimum, 2),
-            "average_v": round(voltage_sum / sample_count, 2),
-            "samples": sample_count,
-        })
+        episodes.append(
+            {
+                "kind": label,
+                "start": _stamp(first_text),
+                "end": _stamp(end_text),
+                "recovered": bool(recovery),
+                "interrupted": interrupted,
+                "duration_seconds": round(duration),
+                "duration_label": _duration(duration),
+                "minimum_v": round(minimum, 2),
+                "average_v": round(voltage_sum / sample_count, 2),
+                "samples": sample_count,
+            }
+        )
         total += 1
         if len(episodes) > 500:
             episodes.pop(0)
@@ -257,7 +262,11 @@ def public_status():
     captured = datetime.fromisoformat(latest["captured_at"].replace("Z", "+00:00"))
     age = max(0, (now - captured).total_seconds())
     voltage = float(latest["voltage"])
-    state = "stale" if age > 35 else ("critical" if voltage < 209 else "warning" if voltage < 215 else "ok")
+    state = (
+        "stale"
+        if age > 35
+        else ("critical" if voltage < 209 else "warning" if voltage < 215 else "ok")
+    )
     return {
         "voltage_v": round(voltage, 2),
         "state": state,
@@ -293,13 +302,16 @@ def public_history(
     )
     return {
         "hours": hours,
-        "points": [{
-            "timestamp": _stamp(row["bucket"] + ":00+00:00"),
-            "average_v": round(float(row["average_v"]), 2),
-            "minimum_v": round(float(row["minimum_v"]), 2),
-            "maximum_v": round(float(row["maximum_v"]), 2),
-            "samples": row["samples"],
-        } for row in rows],
+        "points": [
+            {
+                "timestamp": _stamp(row["bucket"] + ":00+00:00"),
+                "average_v": round(float(row["average_v"]), 2),
+                "minimum_v": round(float(row["minimum_v"]), 2),
+                "maximum_v": round(float(row["maximum_v"]), 2),
+                "samples": row["samples"],
+            }
+            for row in rows
+        ],
     }
 
 
@@ -381,7 +393,9 @@ def public_episodes(
             )
             baseline = None
             if len(baseline_rows) >= 6:
-                oldest = datetime.fromisoformat(baseline_rows[-1]["captured_at"].replace("Z", "+00:00"))
+                oldest = datetime.fromisoformat(
+                    baseline_rows[-1]["captured_at"].replace("Z", "+00:00")
+                )
                 began = datetime.fromisoformat(started.replace("Z", "+00:00"))
                 if began - oldest >= timedelta(seconds=60):
                     baseline = statistics.median(float(row["voltage"]) for row in baseline_rows)
@@ -390,33 +404,37 @@ def public_episodes(
             start_dt = datetime.fromisoformat(started.replace("Z", "+00:00"))
             end_dt = datetime.fromisoformat(finish_at.replace("Z", "+00:00"))
             duration = max(0, (end_dt - start_dt).total_seconds())
-            episodes.append({
-                "kind": "abrupt",
-                "start": _stamp(started),
-                "end": _stamp(resolved if recovered_in_range else finish_at),
-                "recovered": recovered_in_range,
-                "interrupted": False,
-                "duration_seconds": round(duration),
-                "duration_label": _duration(duration),
-                "minimum_v": round(float(stats["minimum_v"]), 2),
-                "average_v": round(float(stats["average_v"]), 2),
-                "samples": stats["samples"],
-                "maximum_drop_v": round(drop, 2) if drop is not None else None,
-                "reference_v": round(baseline, 2) if baseline is not None else None,
-                "initial_v": round(initial_voltage, 2),
-                "classification": (
-                    "Caída crítica"
-                    if drop is not None and (drop >= 8 or drop >= baseline * 0.04)
-                    else "Caída significativa"
-                ),
-            })
+            episodes.append(
+                {
+                    "kind": "abrupt",
+                    "start": _stamp(started),
+                    "end": _stamp(resolved if recovered_in_range else finish_at),
+                    "recovered": recovered_in_range,
+                    "interrupted": False,
+                    "duration_seconds": round(duration),
+                    "duration_label": _duration(duration),
+                    "minimum_v": round(float(stats["minimum_v"]), 2),
+                    "average_v": round(float(stats["average_v"]), 2),
+                    "samples": stats["samples"],
+                    "maximum_drop_v": round(drop, 2) if drop is not None else None,
+                    "reference_v": round(baseline, 2) if baseline is not None else None,
+                    "initial_v": round(initial_voltage, 2),
+                    "classification": (
+                        "Caída crítica"
+                        if drop is not None and (drop >= 8 or drop >= baseline * 0.04)
+                        else "Caída significativa"
+                    ),
+                }
+            )
 
     if kind == "abrupt":
         episodes.sort(key=lambda event: event["start"], reverse=True)
         total_count = len(episodes)
     return {
         "kind": kind,
-        "threshold_v": threshold if kind == "custom" else (209 if kind == "below209" else 212 if kind == "near" else None),
+        "threshold_v": threshold
+        if kind == "custom"
+        else (209 if kind == "below209" else 212 if kind == "near" else None),
         "count": total_count,
         "episodes": episodes[:500],
     }
@@ -443,15 +461,17 @@ def public_intervals(
     result = []
     for row in rows:
         start = datetime.fromtimestamp(row["period"] * 900, UTC)
-        result.append({
-            "start": _stamp(start.isoformat()),
-            "end": _stamp((start + timedelta(minutes=15)).isoformat()),
-            "average_v": round(float(row["average_v"]), 2),
-            "minimum_v": round(float(row["minimum_v"]), 2),
-            "maximum_v": round(float(row["maximum_v"]), 2),
-            "samples": row["samples"],
-            "below_limit": float(row["average_v"]) < 209.0,
-            "near_limit": 209.0 <= float(row["average_v"]) < 212.0,
-            "sample_complete": row["samples"] >= 81,
-        })
+        result.append(
+            {
+                "start": _stamp(start.isoformat()),
+                "end": _stamp((start + timedelta(minutes=15)).isoformat()),
+                "average_v": round(float(row["average_v"]), 2),
+                "minimum_v": round(float(row["minimum_v"]), 2),
+                "maximum_v": round(float(row["maximum_v"]), 2),
+                "samples": row["samples"],
+                "below_limit": float(row["average_v"]) < 209.0,
+                "near_limit": 209.0 <= float(row["average_v"]) < 212.0,
+                "sample_complete": row["samples"] >= 81,
+            }
+        )
     return {"hours": hours, "count": len(result), "intervals": result}
