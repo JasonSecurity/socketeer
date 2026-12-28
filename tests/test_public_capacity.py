@@ -186,7 +186,10 @@ def test_public_response_cache_bookkeeping_is_safe_across_endpoints(monkeypatch)
     monkeypatch.setattr(
         main,
         "_PUBLIC_RESPONSE_CACHE_LOCKS",
-        {name: asyncio.Lock() for name in ("status", "history", "episodes", "intervals")},
+        {
+            name: asyncio.Lock()
+            for name in ("status", "history", "episodes", "intervals")
+        },
     )
     monkeypatch.setattr(main, "_PUBLIC_RESPONSE_CACHE_STATE_LOCK", asyncio.Lock())
 
