@@ -114,71 +114,82 @@ def _range_bounds(hours: int, start: str | None, end: str | None):
     return (end_dt - timedelta(hours=hours)).isoformat(), end_dt.isoformat()
 
 
-def _history_rows(device_id: int, since: str, until: str | None = None):
-    if until:
-        return _rows(
+def _history_rows(device_id: int, since: str, until: str):
+    """Stream raw samples; never materialize a month of readings in RAM."""
+    with db.connection() as con:
+        cursor = con.execute(
             """SELECT captured_at, voltage FROM readings
                WHERE device_id=? AND captured_at>=? AND captured_at<?
                  AND voltage IS NOT NULL
                ORDER BY captured_at""",
             (device_id, since, until),
         )
-    return _rows(
-        """SELECT captured_at, voltage FROM readings
-           WHERE device_id=? AND captured_at>=? AND voltage IS NOT NULL
-           ORDER BY captured_at""",
-        (device_id, since),
-    )
+        for item in cursor:
+            yield dict(item)
 
 
 def _episodes(rows, predicate, label):
-    """Group consecutive qualifying samples; do not bridge gaps over 20 seconds."""
+    """Aggregate a stream and retain at most the newest 500 episodes."""
     episodes = []
-    active = []
+    total = 0
     previous_time = None
+    first_text = last_text = None
+    first_time = last_time = None
+    minimum = voltage_sum = 0.0
+    sample_count = 0
 
     def finish(recovery=None, interrupted=False):
-        nonlocal active
-        if not active:
+        nonlocal total, first_text, last_text, first_time, last_time
+        nonlocal minimum, voltage_sum, sample_count
+        if not sample_count:
             return
-        first = datetime.fromisoformat(active[0]["captured_at"].replace("Z", "+00:00"))
-        last = datetime.fromisoformat(active[-1]["captured_at"].replace("Z", "+00:00"))
         recovery_time = (
             datetime.fromisoformat(recovery["captured_at"].replace("Z", "+00:00"))
             if recovery else None
         )
-        end = recovery_time or last
-        duration = max(0, (end - first).total_seconds())
-        values = [float(row["voltage"]) for row in active]
+        end_time = recovery_time or last_time
+        end_text = recovery["captured_at"] if recovery else last_text
+        duration = max(0, (end_time - first_time).total_seconds())
         episodes.append({
             "kind": label,
-            "start": _stamp(active[0]["captured_at"]),
-            "end": _stamp(recovery["captured_at"] if recovery else active[-1]["captured_at"]),
+            "start": _stamp(first_text),
+            "end": _stamp(end_text),
             "recovered": bool(recovery),
             "interrupted": interrupted,
             "duration_seconds": round(duration),
             "duration_label": _duration(duration),
-            "minimum_v": round(min(values), 2),
-            "average_v": round(sum(values) / len(values), 2),
-            "samples": len(active),
+            "minimum_v": round(minimum, 2),
+            "average_v": round(voltage_sum / sample_count, 2),
+            "samples": sample_count,
         })
-        active = []
+        total += 1
+        if len(episodes) > 500:
+            episodes.pop(0)
+        first_text = last_text = first_time = last_time = None
+        minimum = voltage_sum = 0.0
+        sample_count = 0
 
     for row in rows:
-        stamp = datetime.fromisoformat(row["captured_at"].replace("Z", "+00:00"))
-        qualifies = predicate(float(row["voltage"]))
+        stamp_text = row["captured_at"]
+        stamp = datetime.fromisoformat(stamp_text.replace("Z", "+00:00"))
+        voltage = float(row["voltage"])
         gap = (stamp - previous_time).total_seconds() if previous_time else None
-        if active and (gap is None or gap <= 0 or gap > 20):
+        if sample_count and (gap is None or gap <= 0 or gap > 20):
             finish(interrupted=True)
-        if qualifies:
-            active.append(row)
-        elif active:
+        if predicate(voltage):
+            if not sample_count:
+                first_text, first_time, minimum = stamp_text, stamp, voltage
+            last_text, last_time = stamp_text, stamp
+            minimum = min(minimum, voltage)
+            voltage_sum += voltage
+            sample_count += 1
+        elif sample_count:
             finish(recovery=row)
         previous_time = stamp
-    if active:
+    if sample_count:
         finish()
-    return episodes
-
+    episodes.reverse()
+    return total, episodes
 
 def _duration(seconds):
     seconds = max(0, int(seconds))
@@ -281,7 +292,7 @@ def public_history(
 def public_episodes(
     kind: str = Query(pattern=r"^(below209|near|abrupt|custom)$"),
     threshold: float | None = Query(default=None, ge=1, le=600),
-    hours: int = Query(default=24, ge=1, le=8760),
+    hours: int = Query(default=24, ge=1, le=720),
     start: str | None = None,
     end: str | None = None,
 ):
@@ -291,21 +302,20 @@ def public_episodes(
         raise HTTPException(422, "Indica un umbral personalizado")
     device_id = _device()
     since, until = _range_bounds(hours, start, end)
-    rows = _history_rows(device_id, since, until)
-
     if kind == "below209":
-        episodes = _episodes(rows, lambda value: value < 209.0, "below209")
+        total_count, episodes = _episodes(_history_rows(device_id, since, until), lambda value: value < 209.0, "below209")
     elif kind == "near":
-        episodes = _episodes(rows, lambda value: 209.0 <= value < 212.0, "near")
+        total_count, episodes = _episodes(_history_rows(device_id, since, until), lambda value: 209.0 <= value < 212.0, "near")
     elif kind == "custom":
-        episodes = _episodes(rows, lambda value: value < threshold, "custom")
+        total_count, episodes = _episodes(_history_rows(device_id, since, until), lambda value: value < threshold, "custom")
     else:
+        total_count = 0
         # Use the alert episode ledger, not a fresh heuristic scan. This lists
         # the actual voltage episodes that generated notifications.
         alerts = _rows(
             """SELECT created_at, resolved_at FROM alerts
                WHERE kind='supply_voltage' AND device_id IS NULL AND created_at>=? AND created_at<?
-               ORDER BY created_at DESC LIMIT 500""",
+               ORDER BY created_at DESC LIMIT 100""",
             (since, until),
         )
         episodes = []
@@ -329,12 +339,16 @@ def public_episodes(
             if not finish_at:
                 continue
             end_operator = "<" if recovered_in_range else "<="
-            values = _rows(
-                f"""SELECT captured_at, voltage FROM readings
-                   WHERE device_id=? AND captured_at>=? AND captured_at{end_operator}?
-                     AND voltage IS NOT NULL ORDER BY captured_at""",
+            stats = _row(
+                f"""SELECT MIN(voltage) AS minimum_v, AVG(voltage) AS average_v,
+                           COUNT(*) AS samples
+                    FROM readings
+                    WHERE device_id=? AND captured_at>=? AND captured_at{end_operator}?
+                      AND voltage IS NOT NULL""",
                 (device_id, started, finish_at),
             )
+            if not stats or not stats["samples"]:
+                continue
             baseline_rows = _rows(
                 """SELECT captured_at, voltage FROM readings
                    WHERE device_id=? AND captured_at>=? AND captured_at<?
@@ -352,7 +366,6 @@ def public_episodes(
             start_dt = datetime.fromisoformat(started.replace("Z", "+00:00"))
             end_dt = datetime.fromisoformat(finish_at.replace("Z", "+00:00"))
             duration = max(0, (end_dt - start_dt).total_seconds())
-            volts = [float(row["voltage"]) for row in values]
             episodes.append({
                 "kind": "abrupt",
                 "start": _stamp(started),
@@ -361,20 +374,22 @@ def public_episodes(
                 "interrupted": False,
                 "duration_seconds": round(duration),
                 "duration_label": _duration(duration),
-                "minimum_v": round(min(volts), 2),
-                "average_v": round(sum(volts) / len(volts), 2),
-                "samples": len(values),
+                "minimum_v": round(float(stats["minimum_v"]), 2),
+                "average_v": round(float(stats["average_v"]), 2),
+                "samples": stats["samples"],
                 "maximum_drop_v": round(drop, 2) if drop is not None else None,
                 "reference_v": round(baseline, 2) if baseline is not None else None,
                 "initial_v": round(initial_voltage, 2),
                 "classification": "Caída crítica" if drop is not None and (drop >= 8 or drop >= baseline * 0.04) else "Caída significativa",
             })
 
-    episodes.sort(key=lambda event: event["start"], reverse=True)
+    if kind == "abrupt":
+        episodes.sort(key=lambda event: event["start"], reverse=True)
+        total_count = len(episodes)
     return {
         "kind": kind,
         "threshold_v": threshold if kind == "custom" else (209 if kind == "below209" else 212 if kind == "near" else None),
-        "count": len(episodes),
+        "count": total_count,
         "episodes": episodes[:500],
     }
 
