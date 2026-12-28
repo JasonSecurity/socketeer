@@ -8,8 +8,9 @@ import statistics
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
+from threading import BoundedSemaphore
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 
 from . import database as db
@@ -18,27 +19,31 @@ router = APIRouter()
 STATIC = Path(__file__).parent / "static"
 
 
-@lru_cache(maxsize=256)
-def _cached_rows(query: str, parameters: tuple, bucket: int):
-    # Share identical public reads for 10 seconds across visitors. The bucket
-    # rolls over at the same cadence as the meter's sampling interval.
-    return db.rows(query, parameters)
+# Limit simultaneous historical scans so public traffic cannot exhaust memory
+# or starve the collector's SQLite writer.
+_PUBLIC_QUERY_SLOTS = BoundedSemaphore(2)
+MAX_PUBLIC_RANGE = timedelta(days=30)
 
 
-@lru_cache(maxsize=256)
-def _cached_row(query: str, parameters: tuple, bucket: int):
-    return db.row(query, parameters)
+def _public_query_slot():
+    if not _PUBLIC_QUERY_SLOTS.acquire(blocking=False):
+        raise HTTPException(503, "Servicio ocupado; reintenta en unos segundos.", headers={"Retry-After": "5"})
+    try:
+        yield
+    finally:
+        _PUBLIC_QUERY_SLOTS.release()
 
 
 def _rows(query: str, parameters=()):
-    return _cached_rows(query, tuple(parameters), int(datetime.now(UTC).timestamp() // 10))
+    # Raw result sets are deliberately not cached: LRU entry counts do not bound bytes.
+    return db.rows(query, parameters)
 
 
 def _row(query: str, parameters=()):
-    return _cached_row(query, tuple(parameters), int(datetime.now(UTC).timestamp() // 10))
+    return db.row(query, parameters)
 
 
-@lru_cache(maxsize=24)
+@lru_cache(maxsize=2)
 def _available_day_rows(device_id: int, hour_bucket: int):
     # Calendar availability changes slowly; avoid scanning the full history on
     # every 10-second live-status refresh.
@@ -102,8 +107,8 @@ def _range_bounds(hours: int, start: str | None, end: str | None):
         start_dt, end_dt = start_dt.astimezone(UTC), end_dt.astimezone(UTC)
         if end_dt <= start_dt:
             raise HTTPException(422, "La fecha final debe ser posterior a la inicial")
-        if end_dt - start_dt > timedelta(days=365):
-            raise HTTPException(422, "El período personalizado no puede superar 365 días")
+        if end_dt - start_dt > MAX_PUBLIC_RANGE:
+            raise HTTPException(422, "El período público no puede superar 30 días")
         return start_dt.isoformat(timespec="seconds"), end_dt.isoformat(timespec="seconds")
     end_dt = datetime.fromtimestamp(int(datetime.now(UTC).timestamp() // 10) * 10, UTC)
     return (end_dt - timedelta(hours=hours)).isoformat(), end_dt.isoformat()
@@ -243,9 +248,9 @@ def public_status():
     }
 
 
-@router.get("/api/public/history")
+@router.get("/api/public/history", dependencies=[Depends(_public_query_slot)])
 def public_history(
-    hours: int = Query(default=24, ge=1, le=8760),
+    hours: int = Query(default=24, ge=1, le=720),
     start: str | None = None,
     end: str | None = None,
 ):
@@ -272,7 +277,7 @@ def public_history(
     }
 
 
-@router.get("/api/public/episodes")
+@router.get("/api/public/episodes", dependencies=[Depends(_public_query_slot)])
 def public_episodes(
     kind: str = Query(pattern=r"^(below209|near|abrupt|custom)$"),
     threshold: float | None = Query(default=None, ge=1, le=600),
@@ -374,9 +379,9 @@ def public_episodes(
     }
 
 
-@router.get("/api/public/intervals")
+@router.get("/api/public/intervals", dependencies=[Depends(_public_query_slot)])
 def public_intervals(
-    hours: int = Query(default=24, ge=1, le=8760),
+    hours: int = Query(default=24, ge=1, le=720),
     start: str | None = None,
     end: str | None = None,
 ):
