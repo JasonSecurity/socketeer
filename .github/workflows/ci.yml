@@ -17,6 +17,8 @@ jobs:
           cache: pip
       - run: pip install -r requirements-dev.txt
       - run: ruff check app tests host-relay.py
+      - name: Diagnose Ruff formatting
+        run: ruff format --diff app/main.py app/public.py app/services.py tests/test_api.py tests/test_public_capacity.py || true
       - run: ruff format --check app tests host-relay.py
       - run: pytest -q
 
