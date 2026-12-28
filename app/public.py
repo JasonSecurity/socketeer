@@ -27,7 +27,11 @@ MAX_PUBLIC_RANGE = timedelta(days=30)
 
 def _public_query_slot():
     if not _PUBLIC_QUERY_SLOTS.acquire(blocking=False):
-        raise HTTPException(503, "Servicio ocupado; reintenta en unos segundos.", headers={"Retry-After": "5"})
+        raise HTTPException(
+            503,
+            "Servicio ocupado; reintenta en unos segundos.",
+            headers={"Retry-After": "5"},
+        )
     try:
         yield
     finally:
@@ -35,30 +39,26 @@ def _public_query_slot():
 
 
 def _rows(query: str, parameters=()):
-    # Raw result sets are deliberately not cached: LRU entry counts do not bound bytes.
-    return db.rows(query, parameters)
+    # All public SQL is explicitly read-only; never let a public endpoint mutate
+    # the telemetry database, even if a future query is accidentally changed.
+    with db.connection() as con:
+        con.execute("PRAGMA query_only=ON")
+        return [dict(item) for item in con.execute(query, parameters).fetchall()]
 
 
 def _row(query: str, parameters=()):
-    return db.row(query, parameters)
+    result = _rows(query, parameters)
+    return result[0] if result else None
 
 
 @lru_cache(maxsize=2)
 def _available_day_rows(device_id: int, hour_bucket: int):
     # Calendar availability changes slowly; avoid scanning the full history on
     # every 10-second live-status refresh.
-    return db.rows(
+    return _rows(
         """SELECT MIN(captured_at) AS first, MAX(captured_at) AS last
            FROM readings WHERE device_id=? AND voltage IS NOT NULL
            GROUP BY substr(captured_at,1,10)""",
-        (device_id,),
-    )
-
-
-@lru_cache(maxsize=1)
-def _first_reading(device_id: int):
-    return _row(
-        "SELECT MIN(captured_at) AS first FROM readings WHERE device_id=? AND voltage IS NOT NULL",
         (device_id,),
     )
 
@@ -241,7 +241,10 @@ def public_status():
            ORDER BY captured_at DESC LIMIT 1""",
         (device_id,),
     )
-    first = _first_reading(device_id)
+    first = _row(
+        "SELECT MIN(captured_at) AS first FROM readings WHERE device_id=? AND voltage IS NOT NULL",
+        (device_id,),
+    )
     count = _sample_count(device_id, int(datetime.now(UTC).timestamp() // 10))
     available_dates = set()
     hour_bucket = int(datetime.now(UTC).timestamp() // 3600)
@@ -314,11 +317,23 @@ def public_episodes(
     device_id = _device()
     since, until = _range_bounds(hours, start, end)
     if kind == "below209":
-        total_count, episodes = _episodes(_history_rows(device_id, since, until), lambda value: value < 209.0, "below209")
+        total_count, episodes = _episodes(
+            _history_rows(device_id, since, until),
+            lambda value: value < 209.0,
+            "below209",
+        )
     elif kind == "near":
-        total_count, episodes = _episodes(_history_rows(device_id, since, until), lambda value: 209.0 <= value < 212.0, "near")
+        total_count, episodes = _episodes(
+            _history_rows(device_id, since, until),
+            lambda value: 209.0 <= value < 212.0,
+            "near",
+        )
     elif kind == "custom":
-        total_count, episodes = _episodes(_history_rows(device_id, since, until), lambda value: value < threshold, "custom")
+        total_count, episodes = _episodes(
+            _history_rows(device_id, since, until),
+            lambda value: value < threshold,
+            "custom",
+        )
     else:
         total_count = 0
         # Use the alert episode ledger, not a fresh heuristic scan. This lists
@@ -354,7 +369,14 @@ def public_episodes(
                 """SELECT captured_at, voltage FROM readings
                    WHERE device_id=? AND captured_at>=? AND captured_at<?
                      AND voltage IS NOT NULL ORDER BY captured_at DESC LIMIT 18""",
-                (device_id, (datetime.fromisoformat(started.replace("Z", "+00:00")) - timedelta(minutes=3)).isoformat(), started),
+                (
+                    device_id,
+                    (
+                        datetime.fromisoformat(started.replace("Z", "+00:00"))
+                        - timedelta(minutes=3)
+                    ).isoformat(),
+                    started,
+                ),
             )
             baseline = None
             if len(baseline_rows) >= 6:
@@ -381,7 +403,11 @@ def public_episodes(
                 "maximum_drop_v": round(drop, 2) if drop is not None else None,
                 "reference_v": round(baseline, 2) if baseline is not None else None,
                 "initial_v": round(initial_voltage, 2),
-                "classification": "Caída crítica" if drop is not None and (drop >= 8 or drop >= baseline * 0.04) else "Caída significativa",
+                "classification": (
+                    "Caída crítica"
+                    if drop is not None and (drop >= 8 or drop >= baseline * 0.04)
+                    else "Caída significativa"
+                ),
             })
 
     if kind == "abrupt":
