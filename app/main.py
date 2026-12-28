@@ -70,9 +70,7 @@ async def _cached_public_response(request: Request, call_next):
     # Serialize cache fills per endpoint. Cache bookkeeping has its own short
     # lock because different endpoint locks may be held concurrently.
     endpoint = request.url.path.rsplit("/", 1)[-1]
-    lock = _PUBLIC_RESPONSE_CACHE_LOCKS.get(
-        endpoint, _PUBLIC_RESPONSE_CACHE_LOCKS["status"]
-    )
+    lock = _PUBLIC_RESPONSE_CACHE_LOCKS.get(endpoint, _PUBLIC_RESPONSE_CACHE_LOCKS["status"])
     async with lock:
         async with _PUBLIC_RESPONSE_CACHE_STATE_LOCK:
             cached = _PUBLIC_RESPONSE_CACHE.get(key)
@@ -87,20 +85,14 @@ async def _cached_public_response(request: Request, call_next):
         if body is None:
             return response
 
-        if (
-            response.status_code == 200
-            and isinstance(body, bytes)
-            and len(body) <= 8 * 1024 * 1024
-        ):
+        if response.status_code == 200 and isinstance(body, bytes) and len(body) <= 8 * 1024 * 1024:
             if request.url.path.endswith("/status"):
                 ttl = 5
             elif request.url.path.endswith("/history"):
                 ttl = 15
             else:
                 ttl = 30
-            headers = {
-                "Content-Type": response.headers.get("content-type", "application/json")
-            }
+            headers = {"Content-Type": response.headers.get("content-type", "application/json")}
             size = len(body)
             async with _PUBLIC_RESPONSE_CACHE_STATE_LOCK:
                 previous = _PUBLIC_RESPONSE_CACHE.pop(key, None)
@@ -201,7 +193,9 @@ async def optional_basic_auth(request: Request, call_next):
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
-        response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+        )
         return response
 
     password = db.env("AUTH_PASSWORD")
@@ -862,7 +856,18 @@ def trends_csv(hours: int = 24, bucket: str = "auto", device_id: int | None = No
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     output = io.StringIO()
-    writer = csv.DictWriter(output, fieldnames=["bucket", "kwh", "avg_watts", "avg_voltage", "min_voltage", "max_voltage", "samples"])
+    writer = csv.DictWriter(
+        output,
+        fieldnames=[
+            "bucket",
+            "kwh",
+            "avg_watts",
+            "avg_voltage",
+            "min_voltage",
+            "max_voltage",
+            "samples",
+        ],
+    )
     writer.writeheader()
     writer.writerows(rows)
     return Response(
@@ -898,6 +903,7 @@ def voltage_detail(
            ORDER BY captured_at""",
         (device_id, start_utc.isoformat(), end_utc.isoformat()),
     )
+
     def below_stats(threshold: float) -> dict:
         seconds = 0.0
         longest = 0.0
@@ -922,6 +928,7 @@ def voltage_detail(
             "longest_estimated_seconds_below": round(longest, 1),
             "samples_below": sum(1 for item in rows if item["voltage"] < threshold),
         }
+
     values = [item["voltage"] for item in rows]
     return {
         "device_id": device_id,
