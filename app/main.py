@@ -6,9 +6,10 @@ import secrets
 import sqlite3
 import tempfile
 from contextlib import asynccontextmanager
+from collections import OrderedDict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from time import perf_counter
+from time import monotonic, perf_counter
 from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, HTTPException, Request
@@ -43,6 +44,50 @@ STATIC = Path(__file__).parent / "static"
 
 DEFAULT_PROJECT_URL = "https://github.com/FlashZ/socketeer"
 DEFAULT_SUPPORT_URL = "https://buymeacoffee.com/nickkb"
+
+# Shared, bounded cache for identical public GETs. This prevents a burst of
+# visitors from repeating the same expensive historical aggregation.
+_PUBLIC_RESPONSE_CACHE = OrderedDict()
+_PUBLIC_RESPONSE_CACHE_LOCK = asyncio.Lock()
+_PUBLIC_RESPONSE_CACHE_BYTES = 0
+_PUBLIC_RESPONSE_CACHE_MAX_BYTES = 16 * 1024 * 1024
+_PUBLIC_RESPONSE_CACHE_MAX_ENTRIES = 64
+
+
+async def _cached_public_response(request: Request, call_next):
+    global _PUBLIC_RESPONSE_CACHE_BYTES
+    key = request.url.path + "?" + request.url.query
+    now = monotonic()
+    cached = _PUBLIC_RESPONSE_CACHE.get(key)
+    if cached and cached[0] > now:
+        _PUBLIC_RESPONSE_CACHE.move_to_end(key)
+        return Response(content=cached[1], status_code=200, headers=cached[2])
+
+    # One cache fill at a time. Waiters re-check after acquiring the lock, so
+    # identical requests collapse into one SQLite query/aggregation.
+    async with _PUBLIC_RESPONSE_CACHE_LOCK:
+        now = monotonic()
+        cached = _PUBLIC_RESPONSE_CACHE.get(key)
+        if cached and cached[0] > now:
+            _PUBLIC_RESPONSE_CACHE.move_to_end(key)
+            return Response(content=cached[1], status_code=200, headers=cached[2])
+
+        response = await call_next(request)
+        body = getattr(response, "body", None)
+        if response.status_code == 200 and isinstance(body, bytes) and len(body) <= 2 * 1024 * 1024:
+            ttl = 5 if request.url.path.endswith("/status") else (15 if request.url.path.endswith("/history") else 30)
+            headers = {"Content-Type": response.headers.get("content-type", "application/json")}
+            size = len(body)
+            _PUBLIC_RESPONSE_CACHE[key] = (now + ttl, body, headers, size)
+            _PUBLIC_RESPONSE_CACHE_BYTES += size
+            _PUBLIC_RESPONSE_CACHE.move_to_end(key)
+            while (
+                len(_PUBLIC_RESPONSE_CACHE) > _PUBLIC_RESPONSE_CACHE_MAX_ENTRIES
+                or _PUBLIC_RESPONSE_CACHE_BYTES > _PUBLIC_RESPONSE_CACHE_MAX_BYTES
+            ):
+                _, removed = _PUBLIC_RESPONSE_CACHE.popitem(last=False)
+                _PUBLIC_RESPONSE_CACHE_BYTES -= removed[3]
+        return response
 
 
 def _safe_url(value: str) -> str:
@@ -109,12 +154,16 @@ async def optional_basic_auth(request: Request, call_next):
     # The public evidence page is read-only and intentionally has no Basic Auth
     # prompt. The configured public hostname cannot reach private routes.
     if is_public_host and is_public_path:
-        response = await call_next(request)
+        if request.method == "GET" and path.startswith("/api/public/"):
+            response = await _cached_public_response(request, call_next)
+            response.headers["Cache-Control"] = "public, max-age=5, s-maxage=15, stale-while-revalidate=30"
+        else:
+            response = await call_next(request)
+            response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
-        response.headers["Cache-Control"] = "no-store"
         return response
 
     password = db.env("AUTH_PASSWORD")
