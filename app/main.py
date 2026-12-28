@@ -48,7 +48,9 @@ DEFAULT_SUPPORT_URL = "https://buymeacoffee.com/nickkb"
 # Shared, bounded cache for identical public GETs. This prevents a burst of
 # visitors from repeating the same expensive historical aggregation.
 _PUBLIC_RESPONSE_CACHE = OrderedDict()
-_PUBLIC_RESPONSE_CACHE_LOCK = asyncio.Lock()
+_PUBLIC_RESPONSE_CACHE_LOCKS = {
+    name: asyncio.Lock() for name in ("status", "history", "episodes", "intervals")
+}
 _PUBLIC_RESPONSE_CACHE_BYTES = 0
 _PUBLIC_RESPONSE_CACHE_MAX_BYTES = 16 * 1024 * 1024
 _PUBLIC_RESPONSE_CACHE_MAX_ENTRIES = 64
@@ -63,9 +65,11 @@ async def _cached_public_response(request: Request, call_next):
         _PUBLIC_RESPONSE_CACHE.move_to_end(key)
         return Response(content=cached[1], status_code=200, headers=cached[2])
 
-    # One cache fill at a time. Waiters re-check after acquiring the lock, so
-    # identical requests collapse into one SQLite query/aggregation.
-    async with _PUBLIC_RESPONSE_CACHE_LOCK:
+    # Serialize cache fills per endpoint. Identical requests collapse into one
+    # query, while the live status endpoint is not blocked by a long history scan.
+    endpoint = request.url.path.rsplit("/", 1)[-1]
+    lock = _PUBLIC_RESPONSE_CACHE_LOCKS.get(endpoint, _PUBLIC_RESPONSE_CACHE_LOCKS["status"])
+    async with lock:
         now = monotonic()
         cached = _PUBLIC_RESPONSE_CACHE.get(key)
         if cached and cached[0] > now:
