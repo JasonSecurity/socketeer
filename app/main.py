@@ -51,6 +51,7 @@ _PUBLIC_RESPONSE_CACHE = OrderedDict()
 _PUBLIC_RESPONSE_CACHE_LOCKS = {
     name: asyncio.Lock() for name in ("status", "history", "episodes", "intervals")
 }
+_PUBLIC_RESPONSE_CACHE_STATE_LOCK = asyncio.Lock()
 _PUBLIC_RESPONSE_CACHE_BYTES = 0
 _PUBLIC_RESPONSE_CACHE_MAX_BYTES = 16 * 1024 * 1024
 _PUBLIC_RESPONSE_CACHE_MAX_ENTRIES = 64
@@ -59,22 +60,23 @@ _PUBLIC_RESPONSE_CACHE_MAX_ENTRIES = 64
 async def _cached_public_response(request: Request, call_next):
     global _PUBLIC_RESPONSE_CACHE_BYTES
     key = request.url.path + "?" + request.url.query
-    now = monotonic()
-    cached = _PUBLIC_RESPONSE_CACHE.get(key)
-    if cached and cached[0] > now:
-        _PUBLIC_RESPONSE_CACHE.move_to_end(key)
-        return Response(content=cached[1], status_code=200, headers=cached[2])
 
-    # Serialize cache fills per endpoint. Identical requests collapse into one
-    # query, while the live status endpoint is not blocked by a long history scan.
+    async with _PUBLIC_RESPONSE_CACHE_STATE_LOCK:
+        cached = _PUBLIC_RESPONSE_CACHE.get(key)
+        if cached and cached[0] > monotonic():
+            _PUBLIC_RESPONSE_CACHE.move_to_end(key)
+            return Response(content=cached[1], status_code=200, headers=cached[2])
+
+    # Serialize cache fills per endpoint. Cache bookkeeping has its own short
+    # lock because different endpoint locks may be held concurrently.
     endpoint = request.url.path.rsplit("/", 1)[-1]
     lock = _PUBLIC_RESPONSE_CACHE_LOCKS.get(endpoint, _PUBLIC_RESPONSE_CACHE_LOCKS["status"])
     async with lock:
-        now = monotonic()
-        cached = _PUBLIC_RESPONSE_CACHE.get(key)
-        if cached and cached[0] > now:
-            _PUBLIC_RESPONSE_CACHE.move_to_end(key)
-            return Response(content=cached[1], status_code=200, headers=cached[2])
+        async with _PUBLIC_RESPONSE_CACHE_STATE_LOCK:
+            cached = _PUBLIC_RESPONSE_CACHE.get(key)
+            if cached and cached[0] > monotonic():
+                _PUBLIC_RESPONSE_CACHE.move_to_end(key)
+                return Response(content=cached[1], status_code=200, headers=cached[2])
 
         response = await call_next(request)
         body = getattr(response, "body", None)
@@ -92,18 +94,19 @@ async def _cached_public_response(request: Request, call_next):
                 ttl = 30
             headers = {"Content-Type": response.headers.get("content-type", "application/json")}
             size = len(body)
-            previous = _PUBLIC_RESPONSE_CACHE.pop(key, None)
-            if previous:
-                _PUBLIC_RESPONSE_CACHE_BYTES -= previous[3]
-            _PUBLIC_RESPONSE_CACHE[key] = (monotonic() + ttl, body, headers, size)
-            _PUBLIC_RESPONSE_CACHE_BYTES += size
-            _PUBLIC_RESPONSE_CACHE.move_to_end(key)
-            while (
-                len(_PUBLIC_RESPONSE_CACHE) > _PUBLIC_RESPONSE_CACHE_MAX_ENTRIES
-                or _PUBLIC_RESPONSE_CACHE_BYTES > _PUBLIC_RESPONSE_CACHE_MAX_BYTES
-            ):
-                _, removed = _PUBLIC_RESPONSE_CACHE.popitem(last=False)
-                _PUBLIC_RESPONSE_CACHE_BYTES -= removed[3]
+            async with _PUBLIC_RESPONSE_CACHE_STATE_LOCK:
+                previous = _PUBLIC_RESPONSE_CACHE.pop(key, None)
+                if previous:
+                    _PUBLIC_RESPONSE_CACHE_BYTES -= previous[3]
+                _PUBLIC_RESPONSE_CACHE[key] = (monotonic() + ttl, body, headers, size)
+                _PUBLIC_RESPONSE_CACHE_BYTES += size
+                _PUBLIC_RESPONSE_CACHE.move_to_end(key)
+                while (
+                    len(_PUBLIC_RESPONSE_CACHE) > _PUBLIC_RESPONSE_CACHE_MAX_ENTRIES
+                    or _PUBLIC_RESPONSE_CACHE_BYTES > _PUBLIC_RESPONSE_CACHE_MAX_BYTES
+                ):
+                    _, removed = _PUBLIC_RESPONSE_CACHE.popitem(last=False)
+                    _PUBLIC_RESPONSE_CACHE_BYTES -= removed[3]
 
         # call_next returns a streaming response in Starlette middleware. Rebuild
         # it after consuming the iterator so both cache hits and misses are valid.
@@ -113,7 +116,6 @@ async def _cached_public_response(request: Request, call_next):
             headers=dict(response.headers),
             background=response.background,
         )
-
 
 def _safe_url(value: str) -> str:
     """Allow only http(s) links. These end up as hrefs in the dashboard footer."""
