@@ -1,5 +1,5 @@
-from datetime import UTC, datetime, timedelta
 import sqlite3
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi import HTTPException
@@ -94,9 +94,7 @@ def test_public_custom_range_is_limited_to_30_days():
     start = end - timedelta(days=31)
 
     with pytest.raises(HTTPException) as error:
-        public._range_bounds(
-            24, start.isoformat(), end.isoformat()
-        )
+        public._range_bounds(24, start.isoformat(), end.isoformat())
 
     assert error.value.status_code == 422
 
