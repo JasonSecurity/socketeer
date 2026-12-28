@@ -74,14 +74,14 @@ async def _cached_public_response(request: Request, call_next):
 
         response = await call_next(request)
         body = getattr(response, "body", None)
-        if response.status_code == 200 and isinstance(body, bytes) and len(body) <= 2 * 1024 * 1024:
+        if response.status_code == 200 and isinstance(body, bytes) and len(body) <= 8 * 1024 * 1024:
             ttl = 5 if request.url.path.endswith("/status") else (15 if request.url.path.endswith("/history") else 30)
             headers = {"Content-Type": response.headers.get("content-type", "application/json")}
             size = len(body)
             previous = _PUBLIC_RESPONSE_CACHE.pop(key, None)
             if previous:
                 _PUBLIC_RESPONSE_CACHE_BYTES -= previous[3]
-            _PUBLIC_RESPONSE_CACHE[key] = (now + ttl, body, headers, size)
+            _PUBLIC_RESPONSE_CACHE[key] = (monotonic() + ttl, body, headers, size)
             _PUBLIC_RESPONSE_CACHE_BYTES += size
             _PUBLIC_RESPONSE_CACHE.move_to_end(key)
             while (
