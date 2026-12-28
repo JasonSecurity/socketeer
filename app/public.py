@@ -333,34 +333,23 @@ def public_episodes(
         for alert in alerts:
             started = alert["created_at"]
             resolved = alert["resolved_at"]
-            first = _row(
-                """SELECT captured_at, voltage FROM readings
-                   WHERE device_id=? AND captured_at>=? AND captured_at<? AND voltage IS NOT NULL
-                   ORDER BY captured_at LIMIT 1""",
-                (device_id, started, until),
-            )
-            if not first:
-                continue
             recovered_in_range = bool(resolved and resolved < until)
-            finish_at = resolved if recovered_in_range else _row(
-                """SELECT MAX(captured_at) AS last FROM readings
-                   WHERE device_id=? AND captured_at>=? AND captured_at<? AND voltage IS NOT NULL""",
-                (device_id, started, until),
-            )["last"]
-            if not finish_at:
-                continue
-            end_operator = "<" if recovered_in_range else "<="
+            sample_end = resolved if recovered_in_range else until
             stats = _row(
-                f"""SELECT MIN(voltage) AS minimum_v, AVG(voltage) AS average_v,
-                           COUNT(*) AS samples
-                    FROM readings
-                    WHERE device_id=? AND captured_at>=? AND captured_at{end_operator}?
-                      AND voltage IS NOT NULL""",
-                (device_id, started, finish_at),
+                """SELECT MIN(voltage) AS minimum_v, AVG(voltage) AS average_v,
+                          COUNT(*) AS samples, MAX(captured_at) AS last_at,
+                          (SELECT voltage FROM readings AS first_sample
+                           WHERE first_sample.device_id=? AND first_sample.captured_at>=?
+                             AND first_sample.captured_at<? AND first_sample.voltage IS NOT NULL
+                           ORDER BY first_sample.captured_at LIMIT 1) AS initial_voltage
+                   FROM readings
+                   WHERE device_id=? AND captured_at>=? AND captured_at<?
+                     AND voltage IS NOT NULL""",
+                (device_id, started, sample_end, device_id, started, sample_end),
             )
-            if not stats or not stats["samples"]:
+            if not stats or not stats["samples"] or not stats["last_at"]:
                 continue
-            baseline_rows = _rows(
+            finish_at = resolved if recovered_in_range else stats["last_at"]            baseline_rows = _rows(
                 """SELECT captured_at, voltage FROM readings
                    WHERE device_id=? AND captured_at>=? AND captured_at<?
                      AND voltage IS NOT NULL ORDER BY captured_at DESC LIMIT 18""",
@@ -372,7 +361,7 @@ def public_episodes(
                 began = datetime.fromisoformat(started.replace("Z", "+00:00"))
                 if began - oldest >= timedelta(seconds=60):
                     baseline = statistics.median(float(row["voltage"]) for row in baseline_rows)
-            initial_voltage = float(first["voltage"])
+            initial_voltage = float(stats["initial_voltage"])
             drop = max(0.0, baseline - initial_voltage) if baseline is not None else None
             start_dt = datetime.fromisoformat(started.replace("Z", "+00:00"))
             end_dt = datetime.fromisoformat(finish_at.replace("Z", "+00:00"))
