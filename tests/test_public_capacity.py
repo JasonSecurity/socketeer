@@ -43,8 +43,8 @@ def test_episode_aggregation_preserves_recovery_and_gap_semantics():
 
     assert total == 3
     assert len(episodes) == 3
-    assert episodes[0]["samples"] == 1
-    assert episodes[0]["interrupted"] is True
+    assert episodes[0]["samples"] == 2
+    assert episodes[0]["recovered"] is True
     assert episodes[1]["samples"] == 2
     assert episodes[1]["interrupted"] is True
     assert episodes[2]["samples"] == 1
