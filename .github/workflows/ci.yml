@@ -16,6 +16,8 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements-dev.txt
+      - name: Diagnose Ruff import ordering
+        run: ruff check --diff tests/test_api.py tests/test_public_capacity.py || true
       - run: ruff check app tests host-relay.py
       - run: ruff format --check app tests host-relay.py
       - run: pytest -q
