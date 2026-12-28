@@ -140,6 +140,7 @@ def test_public_response_cache_coalesces_streaming_gets(monkeypatch):
         "_PUBLIC_RESPONSE_CACHE_LOCKS",
         {name: asyncio.Lock() for name in ("status", "history", "episodes", "intervals")},
     )
+    monkeypatch.setattr(main, "_PUBLIC_RESPONSE_CACHE_STATE_LOCK", asyncio.Lock())
     scope = {
         "type": "http",
         "asgi": {"version": "3.0"},
@@ -174,3 +175,52 @@ def test_public_response_cache_coalesces_streaming_gets(monkeypatch):
     asyncio.run(scenario())
     assert calls == 1
     assert main._PUBLIC_RESPONSE_CACHE_BYTES == len(b'{"voltage_v":220}')
+
+
+
+def test_public_response_cache_bookkeeping_is_safe_across_endpoints(monkeypatch):
+    monkeypatch.setattr(main, "_PUBLIC_RESPONSE_CACHE", OrderedDict())
+    monkeypatch.setattr(main, "_PUBLIC_RESPONSE_CACHE_BYTES", 0)
+    monkeypatch.setattr(
+        main,
+        "_PUBLIC_RESPONSE_CACHE_LOCKS",
+        {name: asyncio.Lock() for name in ("status", "history", "episodes", "intervals")},
+    )
+    monkeypatch.setattr(main, "_PUBLIC_RESPONSE_CACHE_STATE_LOCK", asyncio.Lock())
+
+    def request_for(path):
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": "GET",
+            "scheme": "http",
+            "path": path,
+            "raw_path": path.encode(),
+            "query_string": b"",
+            "headers": [],
+            "server": ("localhost", 80),
+            "client": ("127.0.0.1", 12345),
+        }
+        return Request(scope)
+
+    async def scenario():
+        async def call_next(request):
+            await asyncio.sleep(0.01)
+            return StreamingResponse(
+                iter([request.url.path.encode()]),
+                media_type="application/json",
+            )
+
+        await asyncio.gather(
+            main._cached_public_response(request_for("/api/public/status"), call_next),
+            main._cached_public_response(request_for("/api/public/history"), call_next),
+            main._cached_public_response(request_for("/api/public/episodes"), call_next),
+            main._cached_public_response(request_for("/api/public/intervals"), call_next),
+        )
+
+    asyncio.run(scenario())
+    assert main._PUBLIC_RESPONSE_CACHE_BYTES == sum(
+        entry[3] for entry in main._PUBLIC_RESPONSE_CACHE.values()
+    )
+    assert len(main._PUBLIC_RESPONSE_CACHE) == 4
