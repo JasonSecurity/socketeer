@@ -7,8 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import database as db
-from app import main
-from app import services
+from app import main, services
 
 
 @pytest.fixture(autouse=True)
