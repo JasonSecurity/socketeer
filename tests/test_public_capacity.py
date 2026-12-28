@@ -135,7 +135,11 @@ def test_public_sql_helpers_reject_mutations():
 def test_public_response_cache_coalesces_streaming_gets(monkeypatch):
     monkeypatch.setattr(main, "_PUBLIC_RESPONSE_CACHE", OrderedDict())
     monkeypatch.setattr(main, "_PUBLIC_RESPONSE_CACHE_BYTES", 0)
-    monkeypatch.setattr(main, "_PUBLIC_RESPONSE_CACHE_LOCK", asyncio.Lock())
+    monkeypatch.setattr(
+        main,
+        "_PUBLIC_RESPONSE_CACHE_LOCKS",
+        {name: asyncio.Lock() for name in ("status", "history", "episodes", "intervals")},
+    )
     scope = {
         "type": "http",
         "asgi": {"version": "3.0"},
