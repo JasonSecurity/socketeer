@@ -80,7 +80,12 @@ async def _cached_public_response(request: Request, call_next):
             return response
 
         if response.status_code == 200 and isinstance(body, bytes) and len(body) <= 8 * 1024 * 1024:
-            ttl = 5 if request.url.path.endswith("/status") else (15 if request.url.path.endswith("/history") else 30)
+            if request.url.path.endswith("/status"):
+                ttl = 5
+            elif request.url.path.endswith("/history"):
+                ttl = 15
+            else:
+                ttl = 30
             headers = {"Content-Type": response.headers.get("content-type", "application/json")}
             size = len(body)
             previous = _PUBLIC_RESPONSE_CACHE.pop(key, None)
@@ -172,7 +177,9 @@ async def optional_basic_auth(request: Request, call_next):
     if is_public_host and is_public_path:
         if request.method == "GET" and path.startswith("/api/public/"):
             response = await _cached_public_response(request, call_next)
-            response.headers["Cache-Control"] = "public, max-age=5, s-maxage=15, stale-while-revalidate=30"
+            response.headers["Cache-Control"] = (
+                "public, max-age=5, s-maxage=15, stale-while-revalidate=30"
+            )
         else:
             response = await call_next(request)
             response.headers["Cache-Control"] = "no-store"
