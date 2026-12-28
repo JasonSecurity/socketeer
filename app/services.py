@@ -481,9 +481,7 @@ def check_budget_alerts(config: dict | None = None) -> None:
             resolve_alerts(device["id"], ("budget",))
 
 
-def publish_ntfy(
-    title: str, message: str, priority: int = 4, tags: str = "electric_plug"
-) -> None:
+def publish_ntfy(title: str, message: str, priority: int = 4, tags: str = "electric_plug") -> None:
     """Publish a UTF-8 Markdown notification to ntfy."""
     server = os.getenv("NTFY_SERVER_URL", "").strip().rstrip("/")
     token = os.getenv("NTFY_TOKEN", "")
@@ -558,13 +556,13 @@ async def check_supply_voltage_alert(
     )
 
     def local_stamp(value: str) -> str:
-        return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(
-            local_zone
-        ).strftime("%d/%m/%Y %H:%M:%S")
+        return (
+            datetime.fromisoformat(value.replace("Z", "+00:00"))
+            .astimezone(local_zone)
+            .strftime("%d/%m/%Y %H:%M:%S")
+        )
 
-    def history_table(
-        start_at: str | None = None, highlight_current: bool = True
-    ) -> str:
+    def history_table(start_at: str | None = None, highlight_current: bool = True) -> str:
         if start_at:
             rows = db.rows(
                 """SELECT captured_at,voltage FROM readings
@@ -584,10 +582,12 @@ async def check_supply_voltage_alert(
         for row in rows:
             is_current = highlight_current and row["captured_at"] == timestamp
             marker = "🔴" if is_current else "🟢"
-            value = f"**{float(row['voltage']):.1f} V**" if is_current else f"{float(row['voltage']):.1f} V"
-            lines.append(
-                f"| {marker} {local_stamp(row['captured_at']).split(' ')[1]} | {value} |"
+            value = (
+                f"**{float(row['voltage']):.1f} V**"
+                if is_current
+                else f"{float(row['voltage']):.1f} V"
             )
+            lines.append(f"| {marker} {local_stamp(row['captured_at']).split(' ')[1]} | {value} |")
         return "\n".join(lines)
 
     # The reference is the median of up to 3 minutes of earlier samples. Requiring
@@ -603,9 +603,7 @@ async def check_supply_voltage_alert(
     baseline_values = [float(row["voltage"]) for row in baseline_rows]
     baseline = None
     if len(baseline_rows) >= 6:
-        oldest = datetime.fromisoformat(
-            baseline_rows[-1]["captured_at"].replace("Z", "+00:00")
-        )
+        oldest = datetime.fromisoformat(baseline_rows[-1]["captured_at"].replace("Z", "+00:00"))
         if current_time - oldest >= timedelta(seconds=60):
             baseline = statistics.median(baseline_values)
 
@@ -634,9 +632,7 @@ async def check_supply_voltage_alert(
 
     # A very large fall is urgent enough to notify immediately. Smaller events
     # require two consecutive readings to suppress one-sample meter glitches.
-    immediate_drop = baseline is not None and (
-        abrupt_drop >= 8.0 or abrupt_drop >= baseline * 0.04
-    )
+    immediate_drop = baseline is not None and (abrupt_drop >= 8.0 or abrupt_drop >= baseline * 0.04)
     confirmed_drop = current_is_candidate and (previous_is_candidate or immediate_drop)
 
     if active is None and confirmed_drop:
@@ -727,14 +723,18 @@ async def check_supply_voltage_alert(
             for row in recovery_rows
         ]
         recovered = all(
-            0 <= (times[index] - times[index + 1]).total_seconds() <= 20
-            for index in range(2)
+            0 <= (times[index] - times[index + 1]).total_seconds() <= 20 for index in range(2)
         )
 
     if recovered:
-        elapsed = max(0, int((current_time - datetime.fromisoformat(
-            started.replace("Z", "+00:00")
-        )).total_seconds()))
+        elapsed = max(
+            0,
+            int(
+                (
+                    current_time - datetime.fromisoformat(started.replace("Z", "+00:00"))
+                ).total_seconds()
+            ),
+        )
         minutes, seconds = divmod(elapsed, 60)
         with db.connection() as con:
             con.execute(
@@ -1036,8 +1036,12 @@ def trend_rows(hours: int, bucket: str, device_id: int | None = None) -> list[di
         if voltage is not None:
             row["voltage_total"] += voltage * samples
             row["voltage_count"] += samples
-            row["voltage_min"] = voltage if row["voltage_min"] is None else min(row["voltage_min"], voltage)
-            row["voltage_max"] = voltage if row["voltage_max"] is None else max(row["voltage_max"], voltage)
+            row["voltage_min"] = (
+                voltage if row["voltage_min"] is None else min(row["voltage_min"], voltage)
+            )
+            row["voltage_max"] = (
+                voltage if row["voltage_max"] is None else max(row["voltage_max"], voltage)
+            )
         row["samples"] += samples
     return [
         {
@@ -1046,7 +1050,9 @@ def trend_rows(hours: int, bucket: str, device_id: int | None = None) -> list[di
             "avg_watts": round(row["watts_total"] / row["watts_count"], 1)
             if row["watts_count"]
             else None,
-            "avg_voltage": round(row["voltage_total"] / row["voltage_count"], 2) if row["voltage_count"] else None,
+            "avg_voltage": round(row["voltage_total"] / row["voltage_count"], 2)
+            if row["voltage_count"]
+            else None,
             "min_voltage": round(row["voltage_min"], 2) if row["voltage_min"] is not None else None,
             "max_voltage": round(row["voltage_max"], 2) if row["voltage_max"] is not None else None,
             "samples": row["samples"],
