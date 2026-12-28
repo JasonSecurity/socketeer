@@ -55,6 +55,22 @@ def _available_day_rows(device_id: int, hour_bucket: int):
     )
 
 
+@lru_cache(maxsize=1)
+def _first_reading(device_id: int):
+    return _row(
+        "SELECT MIN(captured_at) AS first FROM readings WHERE device_id=? AND voltage IS NOT NULL",
+        (device_id,),
+    )
+
+
+@lru_cache(maxsize=1)
+def _sample_count(device_id: int, ten_second_bucket: int):
+    return _row(
+        "SELECT COUNT(*) AS count FROM readings WHERE device_id=? AND voltage IS NOT NULL",
+        (device_id,),
+    )
+
+
 def _device():
     devices = _rows(
         """SELECT id FROM devices
@@ -117,6 +133,7 @@ def _range_bounds(hours: int, start: str | None, end: str | None):
 def _history_rows(device_id: int, since: str, until: str):
     """Stream raw samples; never materialize a month of readings in RAM."""
     with db.connection() as con:
+        con.execute("PRAGMA query_only=ON")
         cursor = con.execute(
             """SELECT captured_at, voltage FROM readings
                WHERE device_id=? AND captured_at>=? AND captured_at<?
@@ -224,14 +241,8 @@ def public_status():
            ORDER BY captured_at DESC LIMIT 1""",
         (device_id,),
     )
-    first = _row(
-        "SELECT MIN(captured_at) AS first FROM readings WHERE device_id=? AND voltage IS NOT NULL",
-        (device_id,),
-    )
-    count = _row(
-        "SELECT COUNT(*) AS count FROM readings WHERE device_id=? AND voltage IS NOT NULL",
-        (device_id,),
-    )
+    first = _first_reading(device_id)
+    count = _sample_count(device_id, int(datetime.now(UTC).timestamp() // 10))
     available_dates = set()
     hour_bucket = int(datetime.now(UTC).timestamp() // 3600)
     for item in _available_day_rows(device_id, hour_bucket):
