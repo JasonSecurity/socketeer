@@ -74,6 +74,11 @@ async def _cached_public_response(request: Request, call_next):
 
         response = await call_next(request)
         body = getattr(response, "body", None)
+        if body is None and hasattr(response, "body_iterator"):
+            body = b"".join([chunk async for chunk in response.body_iterator])
+        if body is None:
+            return response
+
         if response.status_code == 200 and isinstance(body, bytes) and len(body) <= 8 * 1024 * 1024:
             ttl = 5 if request.url.path.endswith("/status") else (15 if request.url.path.endswith("/history") else 30)
             headers = {"Content-Type": response.headers.get("content-type", "application/json")}
@@ -90,7 +95,15 @@ async def _cached_public_response(request: Request, call_next):
             ):
                 _, removed = _PUBLIC_RESPONSE_CACHE.popitem(last=False)
                 _PUBLIC_RESPONSE_CACHE_BYTES -= removed[3]
-        return response
+
+        # call_next returns a streaming response in Starlette middleware. Rebuild
+        # it after consuming the iterator so both cache hits and misses are valid.
+        return Response(
+            content=body,
+            status_code=response.status_code,
+            headers=dict(response.headers),
+            background=response.background,
+        )
 
 
 def _safe_url(value: str) -> str:
