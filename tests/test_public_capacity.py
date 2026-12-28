@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+import sqlite3
 
 import pytest
 from fastapi import HTTPException
@@ -111,3 +112,18 @@ def test_public_query_slots_fail_fast_when_capacity_is_exhausted():
     finally:
         public._PUBLIC_QUERY_SLOTS.release()
         public._PUBLIC_QUERY_SLOTS.release()
+
+
+def test_public_sql_helpers_reject_mutations():
+    device_id = add_device()
+    start = datetime(2026, 12, 1, tzinfo=UTC)
+    with db.connection() as con:
+        con.execute(
+            "INSERT INTO readings(device_id,captured_at,voltage) VALUES(?,?,?)",
+            (device_id, start.isoformat(), 208.0),
+        )
+
+    with pytest.raises(sqlite3.OperationalError):
+        public._rows("DELETE FROM readings WHERE device_id=?", (device_id,))
+
+    assert db.row("SELECT COUNT(*) AS count FROM readings")["count"] == 1
