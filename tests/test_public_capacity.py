@@ -79,9 +79,11 @@ def test_history_rows_streams_existing_samples():
             ],
         )
 
-    result = list(public._history_rows(
-        device_id, start.isoformat(), (start + timedelta(minutes=1)).isoformat()
-    ))
+    result = list(
+        public._history_rows(
+            device_id, start.isoformat(), (start + timedelta(minutes=1)).isoformat()
+        )
+    )
 
     assert [row["voltage"] for row in result] == [208.0, 210.0]
 
