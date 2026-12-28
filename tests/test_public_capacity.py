@@ -3,8 +3,8 @@ import sqlite3
 from collections import OrderedDict
 from datetime import UTC, datetime, timedelta
 
-import pytest
 from fastapi import HTTPException
+import pytest
 from starlette.requests import Request
 from starlette.responses import StreamingResponse
 
@@ -177,7 +177,7 @@ def test_public_response_cache_coalesces_streaming_gets(monkeypatch):
 
     asyncio.run(scenario())
     assert calls == 1
-    assert main._PUBLIC_RESPONSE_CACHE_BYTES == len(b'{"voltage_v":220}')
+    assert len(b'{"voltage_v":220}') == main._PUBLIC_RESPONSE_CACHE_BYTES
 
 
 def test_public_response_cache_bookkeeping_is_safe_across_endpoints(monkeypatch):
@@ -225,7 +225,7 @@ def test_public_response_cache_bookkeeping_is_safe_across_endpoints(monkeypatch)
         )
 
     asyncio.run(scenario())
-    assert main._PUBLIC_RESPONSE_CACHE_BYTES == sum(
+    assert sum(
         entry[3] for entry in main._PUBLIC_RESPONSE_CACHE.values()
-    )
+    ) == main._PUBLIC_RESPONSE_CACHE_BYTES
     assert len(main._PUBLIC_RESPONSE_CACHE) == 4
