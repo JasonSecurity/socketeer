@@ -9,8 +9,7 @@ from starlette.requests import Request
 from starlette.responses import StreamingResponse
 
 from app import database as db
-from app import main
-from app import public
+from app import main, public
 
 
 @pytest.fixture(autouse=True)
