@@ -70,7 +70,9 @@ async def _cached_public_response(request: Request, call_next):
     # Serialize cache fills per endpoint. Cache bookkeeping has its own short
     # lock because different endpoint locks may be held concurrently.
     endpoint = request.url.path.rsplit("/", 1)[-1]
-    lock = _PUBLIC_RESPONSE_CACHE_LOCKS.get(endpoint, _PUBLIC_RESPONSE_CACHE_LOCKS["status"])
+    lock = _PUBLIC_RESPONSE_CACHE_LOCKS.get(
+        endpoint, _PUBLIC_RESPONSE_CACHE_LOCKS["status"]
+    )
     async with lock:
         async with _PUBLIC_RESPONSE_CACHE_STATE_LOCK:
             cached = _PUBLIC_RESPONSE_CACHE.get(key)
@@ -85,14 +87,20 @@ async def _cached_public_response(request: Request, call_next):
         if body is None:
             return response
 
-        if response.status_code == 200 and isinstance(body, bytes) and len(body) <= 8 * 1024 * 1024:
+        if (
+            response.status_code == 200
+            and isinstance(body, bytes)
+            and len(body) <= 8 * 1024 * 1024
+        ):
             if request.url.path.endswith("/status"):
                 ttl = 5
             elif request.url.path.endswith("/history"):
                 ttl = 15
             else:
                 ttl = 30
-            headers = {"Content-Type": response.headers.get("content-type", "application/json")}
+            headers = {
+                "Content-Type": response.headers.get("content-type", "application/json")
+            }
             size = len(body)
             async with _PUBLIC_RESPONSE_CACHE_STATE_LOCK:
                 previous = _PUBLIC_RESPONSE_CACHE.pop(key, None)
@@ -116,6 +124,7 @@ async def _cached_public_response(request: Request, call_next):
             headers=dict(response.headers),
             background=response.background,
         )
+
 
 def _safe_url(value: str) -> str:
     """Allow only http(s) links. These end up as hrefs in the dashboard footer."""
