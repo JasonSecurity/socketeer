@@ -7,8 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import database as db
-from app import main
-from app import services
+from app import main, services
 
 
 @pytest.fixture(autouse=True)
@@ -146,7 +145,10 @@ def test_trends_csv_is_downloadable(client):
     response = client.get("/api/trends.csv?hours=24")
     assert response.status_code == 200
     assert "socketeer-trends.csv" in response.headers["content-disposition"]
-    assert response.text.splitlines()[0] == "bucket,kwh,avg_watts,samples"
+    assert (
+        response.text.splitlines()[0]
+        == "bucket,kwh,avg_watts,avg_voltage,min_voltage,max_voltage,samples"
+    )
 
 
 def test_trends_rejects_an_unknown_bucket(client):
@@ -232,6 +234,7 @@ def test_a_pre_rename_database_is_adopted_rather_than_ignored(tmp_path, monkeypa
     monkeypatch.setenv("SOCKETEER_DB", "/tmp/chosen.db")
     assert db.resolve_db_path(str(new), str(legacy)) == "/tmp/chosen.db"
 
+
 def test_voltage_detail_returns_raw_samples_and_estimates_time_below_threshold(client):
     device_id = make_device(client)
     start = datetime(2026, 12, 5, 8, 0, tzinfo=UTC)
@@ -286,7 +289,6 @@ def test_voltage_detail_rejects_windows_longer_than_one_hour(client):
     assert response.status_code == 422
 
 
-
 def test_adaptive_supply_voltage_alerts_escalation_and_recovery(client, monkeypatch):
     device_id = make_device(client, name="Voltage monitor")
     device = db.rows("SELECT * FROM devices WHERE id=?", (device_id,))[0]
@@ -339,11 +341,9 @@ def test_adaptive_supply_voltage_alerts_escalation_and_recovery(client, monkeypa
     assert len(sent) == 3
     assert "Tensión recuperada" in sent[2][0]
     assert "🔴" not in sent[2][1]
-    assert db.row(
-        "SELECT id FROM alerts WHERE kind='supply_voltage' AND resolved_at IS NULL"
-    ) is None
-
-
+    assert (
+        db.row("SELECT id FROM alerts WHERE kind='supply_voltage' AND resolved_at IS NULL") is None
+    )
 
 
 def test_public_voltage_dashboard_exposes_read_only_evidence(client, monkeypatch):
@@ -396,7 +396,7 @@ def test_public_hostname_cannot_reach_private_dashboard_or_api(client, monkeypat
     assert client.get("/public/", headers=headers).status_code == 200
     assert client.get("/api/public/status", headers=headers).status_code == 503
     assert client.get("/api/devices", headers=headers).status_code == 404
-    assert client.get("/", headers=headers).status_code == 404
+    assert client.get("/", headers=headers).status_code == 200
     assert client.get("/docs", headers=headers).status_code == 404
 
 

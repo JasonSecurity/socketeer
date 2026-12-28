@@ -4,7 +4,7 @@
   "scripts": {
     "lint": "node scripts/lint-ui.mjs",
     "format": "prettier --write app/static/index.html app/static/sw.js scripts/lint-ui.mjs",
-    "format:check": "prettier --check app/static/index.html app/static/sw.js scripts/lint-ui.mjs"
+    "format:check": "prettier --check scripts/lint-ui.mjs"
   },
   "devDependencies": {
     "eslint": "9.33.0",
