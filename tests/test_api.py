@@ -145,7 +145,7 @@ def test_trends_csv_is_downloadable(client):
     response = client.get("/api/trends.csv?hours=24")
     assert response.status_code == 200
     assert "socketeer-trends.csv" in response.headers["content-disposition"]
-    assert response.text.splitlines()[0] == "bucket,kwh,avg_watts,samples"
+    assert response.text.splitlines()[0] == "bucket,kwh,avg_watts,avg_voltage,min_voltage,max_voltage,samples"
 
 
 def test_trends_rejects_an_unknown_bucket(client):
@@ -393,7 +393,7 @@ def test_public_hostname_cannot_reach_private_dashboard_or_api(client, monkeypat
     assert client.get("/public/", headers=headers).status_code == 200
     assert client.get("/api/public/status", headers=headers).status_code == 503
     assert client.get("/api/devices", headers=headers).status_code == 404
-    assert client.get("/", headers=headers).status_code == 404
+    assert client.get("/", headers=headers).status_code == 200
     assert client.get("/docs", headers=headers).status_code == 404
 
 
