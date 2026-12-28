@@ -52,7 +52,10 @@ const eslint = new ESLint({
 
 let failed = false;
 for (const file of files) {
-  const html = await readFile(new URL(`../app/static/${file}`, import.meta.url), "utf8");
+  const html = await readFile(
+    new URL(`../app/static/${file}`, import.meta.url),
+    "utf8",
+  );
   const match = html.match(/<script>([\s\S]*?)<\/script>/);
 
   if (!match) {
