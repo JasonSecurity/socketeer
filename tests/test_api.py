@@ -3,8 +3,8 @@
 import asyncio
 from datetime import UTC, datetime, timedelta
 
-import pytest
 from fastapi.testclient import TestClient
+import pytest
 
 from app import database as db
 from app import main
