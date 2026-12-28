@@ -1,10 +1,14 @@
+import asyncio
 import sqlite3
+from collections import OrderedDict
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi import HTTPException
+from starlette.responses import StreamingResponse
 
 from app import database as db
+from app import main
 from app import public
 
 
@@ -125,3 +129,46 @@ def test_public_sql_helpers_reject_mutations():
         public._rows("DELETE FROM readings WHERE device_id=?", (device_id,))
 
     assert db.row("SELECT COUNT(*) AS count FROM readings")["count"] == 1
+
+
+
+def test_public_response_cache_coalesces_streaming_gets(monkeypatch):
+    monkeypatch.setattr(main, "_PUBLIC_RESPONSE_CACHE", OrderedDict())
+    monkeypatch.setattr(main, "_PUBLIC_RESPONSE_CACHE_BYTES", 0)
+    monkeypatch.setattr(main, "_PUBLIC_RESPONSE_CACHE_LOCK", asyncio.Lock())
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "GET",
+        "scheme": "http",
+        "path": "/api/public/status",
+        "raw_path": b"/api/public/status",
+        "query_string": b"",
+        "headers": [],
+        "server": ("localhost", 80),
+        "client": ("127.0.0.1", 12345),
+    }
+    from starlette.requests import Request
+
+    request = Request(scope)
+    calls = 0
+
+    async def scenario():
+        async def call_next(_request):
+            nonlocal calls
+            calls += 1
+
+            async def body():
+                yield b'{"voltage_v":220}'
+
+            return StreamingResponse(body(), media_type="application/json")
+
+        first = await main._cached_public_response(request, call_next)
+        second = await main._cached_public_response(request, call_next)
+        assert first.body == b'{"voltage_v":220}'
+        assert second.body == first.body
+
+    asyncio.run(scenario())
+    assert calls == 1
+    assert main._PUBLIC_RESPONSE_CACHE_BYTES == len(b'{"voltage_v":220}')
