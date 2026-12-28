@@ -349,7 +349,8 @@ def public_episodes(
             )
             if not stats or not stats["samples"] or not stats["last_at"]:
                 continue
-            finish_at = resolved if recovered_in_range else stats["last_at"]            baseline_rows = _rows(
+            finish_at = resolved if recovered_in_range else stats["last_at"]
+            baseline_rows = _rows(
                 """SELECT captured_at, voltage FROM readings
                    WHERE device_id=? AND captured_at>=? AND captured_at<?
                      AND voltage IS NOT NULL ORDER BY captured_at DESC LIMIT 18""",
