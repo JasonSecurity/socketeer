@@ -48,7 +48,7 @@ def test_episode_aggregation_preserves_recovery_and_gap_semantics():
 
     assert total == 3
     assert len(episodes) == 3
-    assert episodes[0]["samples"] == 2
+    assert episodes[-1]["samples"] == 2
     assert episodes[0]["recovered"] is True
     assert episodes[1]["samples"] == 2
     assert episodes[1]["interrupted"] is True
@@ -69,7 +69,7 @@ def test_episode_aggregation_retains_only_latest_500():
 
     assert total == 501
     assert len(episodes) == 500
-    assert episodes[0]["start"] == (start + timedelta(seconds=30)).isoformat()
+    assert episodes[-1]["start"] == (start + timedelta(seconds=30)).isoformat()
 
 
 def test_history_rows_streams_existing_samples():
