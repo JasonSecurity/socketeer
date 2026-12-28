@@ -1,8 +1,9 @@
 """HTTP-level tests, covering the contract the dashboard actually depends on."""
 
 import asyncio
-import pytest
 from datetime import UTC, datetime, timedelta
+
+import pytest
 
 from fastapi.testclient import TestClient
 
