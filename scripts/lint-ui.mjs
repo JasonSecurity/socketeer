@@ -53,7 +53,7 @@ const eslint = new ESLint({
 let failed = false;
 for (const file of files) {
   const html = await readFile(new URL(`../app/static/${file}`, import.meta.url), "utf8");
-  const match = html.match(/<script>([\\s\\S]*?)<\\/script>/);
+  const match = html.match(/<script>([\s\S]*?)<\/script>/);
 
   if (!match) {
     throw new Error(`No inline dashboard script was found in ${file}`);
@@ -66,7 +66,7 @@ for (const file of files) {
   const output = formatter.format([result]);
 
   if (output) {
-    process.stdout.write(`\\n${file}:\\n${output}`);
+    process.stdout.write(`\n${file}:\n${output}`);
   }
   if (result.errorCount > 0) {
     failed = true;
