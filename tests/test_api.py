@@ -231,6 +231,7 @@ def test_a_pre_rename_database_is_adopted_rather_than_ignored(tmp_path, monkeypa
     monkeypatch.setenv("SOCKETEER_DB", "/tmp/chosen.db")
     assert db.resolve_db_path(str(new), str(legacy)) == "/tmp/chosen.db"
 
+
 def test_voltage_detail_returns_raw_samples_and_estimates_time_below_threshold(client):
     device_id = make_device(client)
     start = datetime(2026, 12, 5, 8, 0, tzinfo=UTC)
@@ -285,7 +286,6 @@ def test_voltage_detail_rejects_windows_longer_than_one_hour(client):
     assert response.status_code == 422
 
 
-
 def test_adaptive_supply_voltage_alerts_escalation_and_recovery(client, monkeypatch):
     device_id = make_device(client, name="Voltage monitor")
     device = db.rows("SELECT * FROM devices WHERE id=?", (device_id,))[0]
@@ -338,11 +338,9 @@ def test_adaptive_supply_voltage_alerts_escalation_and_recovery(client, monkeypa
     assert len(sent) == 3
     assert "Tensión recuperada" in sent[2][0]
     assert "🔴" not in sent[2][1]
-    assert db.row(
-        "SELECT id FROM alerts WHERE kind='supply_voltage' AND resolved_at IS NULL"
-    ) is None
-
-
+    assert (
+        db.row("SELECT id FROM alerts WHERE kind='supply_voltage' AND resolved_at IS NULL") is None
+    )
 
 
 def test_public_voltage_dashboard_exposes_read_only_evidence(client, monkeypatch):
