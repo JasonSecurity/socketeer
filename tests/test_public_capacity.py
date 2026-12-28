@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi import HTTPException
+from starlette.requests import Request
 from starlette.responses import StreamingResponse
 
 from app import database as db
@@ -131,7 +132,6 @@ def test_public_sql_helpers_reject_mutations():
     assert db.row("SELECT COUNT(*) AS count FROM readings")["count"] == 1
 
 
-
 def test_public_response_cache_coalesces_streaming_gets(monkeypatch):
     monkeypatch.setattr(main, "_PUBLIC_RESPONSE_CACHE", OrderedDict())
     monkeypatch.setattr(main, "_PUBLIC_RESPONSE_CACHE_BYTES", 0)
@@ -149,8 +149,6 @@ def test_public_response_cache_coalesces_streaming_gets(monkeypatch):
         "server": ("localhost", 80),
         "client": ("127.0.0.1", 12345),
     }
-    from starlette.requests import Request
-
     request = Request(scope)
     calls = 0
 
