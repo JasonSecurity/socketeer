@@ -145,7 +145,10 @@ def test_trends_csv_is_downloadable(client):
     response = client.get("/api/trends.csv?hours=24")
     assert response.status_code == 200
     assert "socketeer-trends.csv" in response.headers["content-disposition"]
-    assert response.text.splitlines()[0] == "bucket,kwh,avg_watts,avg_voltage,min_voltage,max_voltage,samples"
+    assert (
+        response.text.splitlines()[0]
+        == "bucket,kwh,avg_watts,avg_voltage,min_voltage,max_voltage,samples"
+    )
 
 
 def test_trends_rejects_an_unknown_bucket(client):
