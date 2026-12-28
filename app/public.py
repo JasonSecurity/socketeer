@@ -208,6 +208,7 @@ def _episodes(rows, predicate, label):
     episodes.reverse()
     return total, episodes
 
+
 def _duration(seconds):
     seconds = max(0, int(seconds))
     days, seconds = divmod(seconds, 86400)
