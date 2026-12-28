@@ -138,7 +138,10 @@ def test_public_response_cache_coalesces_streaming_gets(monkeypatch):
     monkeypatch.setattr(
         main,
         "_PUBLIC_RESPONSE_CACHE_LOCKS",
-        {name: asyncio.Lock() for name in ("status", "history", "episodes", "intervals")},
+        {
+            name: asyncio.Lock()
+            for name in ("status", "history", "episodes", "intervals")
+        },
     )
     monkeypatch.setattr(main, "_PUBLIC_RESPONSE_CACHE_STATE_LOCK", asyncio.Lock())
     scope = {
@@ -175,7 +178,6 @@ def test_public_response_cache_coalesces_streaming_gets(monkeypatch):
     asyncio.run(scenario())
     assert calls == 1
     assert main._PUBLIC_RESPONSE_CACHE_BYTES == len(b'{"voltage_v":220}')
-
 
 
 def test_public_response_cache_bookkeeping_is_safe_across_endpoints(monkeypatch):
