@@ -3,8 +3,8 @@ import sqlite3
 from collections import OrderedDict
 from datetime import UTC, datetime, timedelta
 
-from fastapi import HTTPException
 import pytest
+from fastapi import HTTPException
 from starlette.requests import Request
 from starlette.responses import StreamingResponse
 
